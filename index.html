@@ -1980,7 +1980,7 @@ function wPlace(id,pod){   // stand work `id` in pod `pod`; that pod's click pla
   if(w.obj&&!(INSP.on&&INSP.cur===w)){const R=w.obj.root;R.position.copy(w.p);R.quaternion.copy(w.q);}}
 Object.keys(WK).forEach(id=>wPlace(id,WORKS[id]?WORKS[id].pod:0));
 function captureEnv(w){   // what the room looks like from just in front of the work, for its mirrors to reflect
-  if(!w.obj||!w.obj.setEnvMap||w.ownEnv||inSpace)return;   // ownEnv: keeps its own neutral studio (the warm room made the mirrors look copper, not silver)
+  if(!w.obj||!w.obj.setEnvMap||w.ownEnv||inSpace||frame.freed)return;   // ownEnv: keeps its own neutral studio (the warm room made the mirrors look copper, not silver)
   if(!w.cube){w.rt=new THREE.WebGLCubeRenderTarget(LOW?128:256,{type:LOW?THREE.UnsignedByteType:THREE.HalfFloatType});w.cube=new THREE.CubeCamera(.05,40,w.rt);}
   w.cube.position.copy(w.p).addScaledVector(w.out,.35);w.cube.updateMatrixWorld();
   w.envT=performance.now();const vis=w.obj.root.visible;w.obj.root.visible=false;w.cube.update(renderer,scene);w.obj.root.visible=vis;w.obj.setEnvMap(w.rt.texture);}
@@ -2112,7 +2112,7 @@ function photoStackObj(){
 setTimeout(loadPhotos,2500);
 function loadNowAll(test){for(let i=pendingWorks.length-1;i>=0;i--)if(test(pendingWorks[i]))loadWork(pendingWorks.splice(i,1)[0]);}   // picked up before its contents arrived: fetch them all at once
 function tickWorkLoads(now){
-  if(LOW&&inSpace)return;   // light devices: nothing more of the room is fetched or readied while you are inside a work (it was let go to make room for the space)
+  if(LOW&&(inSpace||frame.freed))return;   // light devices: nothing more of the room is fetched or readied while you are inside a work (it was let go to make room for the space)
   if(!tickWorkLoads.gh&&roomReadyAt!==null&&window.Gashapon&&KCBOX&&(Math.hypot(player.x-KCBOX.x,player.z-KCBOX.z)<2.6||(LOW&&now-roomReadyAt>8000))){tickWorkLoads.gh=1;Gashapon.upgrade(LOW);}   // the fine figures (4.5 MB) only once you come near the hutch (or pick one up); until then the rough ones stand there
   if(!pendingWorks.length||roomReadyAt===null||now-(tickWorkLoads.t||0)<400)return;tickWorkLoads.t=now;
   const near=id=>{const z=workZone(id);
@@ -3832,7 +3832,7 @@ function bkGoWrite(){const i=bk.slots.findIndex(p=>p&&p.type==='write');return b
 function bkRebuild(view){if(bk.loading)return;bkPaginate();bk.view=Math.max(0,Math.min(view===undefined?bkTargetView():view,bkViews()-1));bkRender();}
 // turn a leaf like soft paper: the page is cut into thin vertical strips laid edge to edge. Each strip is placed directly
 // (not nested inside the one before, which some browsers flatten), so the sheet can bend smoothly all the way over.
-const BK_STRIPS=30;
+const BK_STRIPS=MOBILE?14:30;   // phones: fewer strips (each is its own layer holding a copy of the page)
 function bkBuildLeaf(dir,frontHTML,backHTML,frontCls,backCls){
   const N=BK_STRIPS,pw=bk.pw,ph=bk.ph,w=pw/N,box=document.createElement('div');
   box.className='bk-soft';box.style.left=(dir>0&&!bk.single?pw:0)+'px';
@@ -4633,7 +4633,7 @@ function trimShadows(){   // things smaller than a cup (under 5 cm across the mi
   scene.traverse(o=>{if(!o.isMesh||!o.castShadow||o.isInstancedMesh||o.userData.keepShadow)return;const g=o.geometry;if(!g||!g.attributes.position)return;if(!g.boundingSphere)g.computeBoundingSphere();
     _shSp.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);if(_shSp.radius<.05)o.castShadow=false;});
   renderer.shadowMap.needsUpdate=true;}
-function prewarm(){if(LOW&&inSpace)return;trimShadows();if(warmBusy)return;warmBusy=true;
+function prewarm(){if(LOW&&(inSpace||frame.freed))return;trimShadows();if(warmBusy)return;warmBusy=true;
   const par=renderer.compileAsync&&renderer.extensions.has('KHR_parallel_shader_compile'),p=par?renderer.compileAsync(scene,camera):new Promise(res=>{renderer.compile(scene,camera);res();});   // in parallel where the GPU driver allows it
   p.catch(()=>{}).then(()=>{const todo=[];scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];
       for(const m of ms)for(const k of ['map','alphaMap','bumpMap','normalMap','emissiveMap','gradientMap'])if(m[k]&&m[k].isTexture&&!_warmTex.has(m[k])&&m[k].image&&!m[k].isVideoTexture){_warmTex.add(m[k]);todo.push(m[k]);}});
@@ -4643,7 +4643,7 @@ function prewarm(){if(LOW&&inSpace)return;trimShadows();if(warmBusy)return;warmB
 setTimeout(loadModels,1500);   // the heavier model data comes once the room is up
 /* ---------- a work you can walk into (收藏格 8 的聚光燈裝置): the room is set aside and only that space is drawn ---------- */
 // each work's space is its own file, fetched only when you go in (and let go of again when you come out), so the room never carries them all
-const SPACE_FILES={SpotlightSpace:'spaces/spotlight.js?v=2026-11-24b',FreedomSpace:'spaces/freedom.js?v=2026-11-24r',GrasslandSpace:'spaces/grassland.js?v=2026-11-28a'};
+const SPACE_FILES={SpotlightSpace:'spaces/spotlight.js?v=2026-11-24b',FreedomSpace:'spaces/freedom.js?v=2026-11-24r',GrasslandSpace:'spaces/grassland.js?v=2026-11-29d'};
 function loadSpace(key){if(window[key])return Promise.resolve(window[key]);
   return loadSpace[key]||(loadSpace[key]=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=SPACE_FILES[key];sc.onload=()=>window[key]?ok(window[key]):no(new Error('space'));sc.onerror=()=>{loadSpace[key]=null;no(new Error('space'));};document.head.appendChild(sc);}));}
 // light devices: while you are inside a work, the room is not drawn at all; its pictures, shapes and shadow are let go from the graphics card
@@ -4864,7 +4864,8 @@ function frame(now){
   inspTick(dt);
   RLT.tick(dt);
   const bookUp=LOW&&modalOpen&&!INSP.on&&document.getElementById('bk');   // light devices: while a book or album lies open over the room, the room behind holds still (the last picture stays) instead of being redrawn
-  if(bookUp&&frame.held>2){requestAnimationFrame(frame);return;}frame.held=bookUp?(frame.held||0)+1:0;
+  if(bookUp&&frame.held>2){if(!frame.freed){frame.freed=true;roomRelease();}requestAnimationFrame(frame);return;}frame.held=bookUp?(frame.held||0)+1:0;   // and once the book is up, the room's pictures and shapes are let go too (as inside a work): a long album on a phone needs the room
+  if(frame.freed&&!bookUp){frame.freed=false;renderer.shadowMap.needsUpdate=true;setTimeout(prewarm,800);}   // the book is closed: the room comes back as it is drawn
   batchCheck();renderer.render(scene,camera);
   if(INSP.on&&INSP.k>0){const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;renderer.autoClear=false;renderer.clearDepth();
     camera.layers.set(INSP.DIM);renderer.render(scene,camera);camera.layers.set(INSP.LAYER);renderer.render(scene,camera);camera.layers.set(0);renderer.autoClear=true;renderer.shadowMap.autoUpdate=au;}   // the glass in your hands, over the dimmed room
