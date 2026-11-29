@@ -853,7 +853,12 @@
     const pink = noiseBuf(ac, 5, true), white = noiseBuf(ac, 3, false); A.srcs = [];
     // 背景音樂：房主選的輕柔曲子（grassland/music.m4a，約 75 秒），小小聲地循環。用串流播放，不必整首解開放進記憶體（手機省記憶體）
     try { const el = new Audio(new URL('grassland/music.m4a?v=1', SRC).href); el.loop = true; el.preload = 'auto'; el.playsInline = true;
-      const mg = ac.createGain(); mg.gain.value = 0.14; ac.createMediaElementSource(el).connect(mg).connect(A.out); A.music = el;
+      const mg = ac.createGain(); mg.gain.value = 0.14; ac.createMediaElementSource(el).connect(mg); mg.connect(A.out); A.music = el;
+      // 回音：送進草原的空間殘響，再加上左右兩道慢慢變小、變悶的回聲（像碰到遠處山壁再傳回來）
+      const vs = ac.createGain(); vs.gain.value = 0.9; mg.connect(vs).connect(A.verb);
+      [[0.42, -0.6], [0.63, 0.6]].forEach(([dt, pan]) => { const d = ac.createDelay(2), fb = ac.createGain(), lp = ac.createBiquadFilter(), wet = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
+        d.delayTime.value = dt; fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2200; wet.gain.value = 0.32; if (pn) pn.pan.value = pan;
+        mg.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); (pn ? wet.connect(pn) : wet).connect(A.out); });
       const go = () => { if (A.music === el && el.paused) el.play().catch(() => {}); }; go();
       window.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go, { once: true }); } catch (e) {}   // 有的瀏覽器要等點一下畫面才肯播
     const loop = (buf, rate) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate || 1; s.start(t0, Math.random() * 2); A.srcs.push(s); return s; };

@@ -320,7 +320,7 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
 </div>
 <div id="joy" hidden><i></i></div>
 <button class="chip" id="spaceExit" type="button" hidden style="position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:31">離開作品</button>
-<div id="spaceNote" aria-live="polite" style="position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:31;pointer-events:none;color:rgba(255,246,232,.95);font-size:16px;letter-spacing:.14em;text-align:center;line-height:1.9;opacity:0;transition:opacity 1.6s ease;background:rgba(10,9,8,.72);padding:12px 22px;border-radius:14px;white-space:nowrap;box-shadow:0 0 30px 10px rgba(10,9,8,.5)">🎧 建議戴耳機<br><span style="font-size:13px;letter-spacing:.08em;opacity:.75">空間裡有低頻的聲音，喇叭可能聽不到</span></div>
+<div id="spaceNote" aria-live="polite" style="position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:31;pointer-events:none;color:rgba(255,246,232,.95);font-size:16px;letter-spacing:.14em;text-align:center;line-height:1.9;opacity:0;transition:opacity 1.6s ease;background:rgba(10,9,8,.72);padding:12px 22px;border-radius:14px;white-space:nowrap;box-shadow:0 0 30px 10px rgba(10,9,8,.5)">🎧 建議戴耳機</div>
 <div id="spaceFade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .7s ease;z-index:30"></div>
 <button class="chip" id="crouchBtn" type="button" aria-pressed="false" hidden>蹲下</button>
 
@@ -4643,7 +4643,7 @@ function prewarm(){if(LOW&&(inSpace||frame.freed))return;trimShadows();if(warmBu
 setTimeout(loadModels,1500);   // the heavier model data comes once the room is up
 /* ---------- a work you can walk into (收藏格 8 的聚光燈裝置): the room is set aside and only that space is drawn ---------- */
 // each work's space is its own file, fetched only when you go in (and let go of again when you come out), so the room never carries them all
-const SPACE_FILES={SpotlightSpace:'spaces/spotlight.js?v=2026-11-24b',FreedomSpace:'spaces/freedom.js?v=2026-11-24r',GrasslandSpace:'spaces/grassland.js?v=2026-11-29d'};
+const SPACE_FILES={SpotlightSpace:'spaces/spotlight.js?v=2026-11-24b',FreedomSpace:'spaces/freedom.js?v=2026-11-24r',GrasslandSpace:'spaces/grassland.js?v=2026-11-29g'};
 function loadSpace(key){if(window[key])return Promise.resolve(window[key]);
   return loadSpace[key]||(loadSpace[key]=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=SPACE_FILES[key];sc.onload=()=>window[key]?ok(window[key]):no(new Error('space'));sc.onerror=()=>{loadSpace[key]=null;no(new Error('space'));};document.head.appendChild(sc);}));}
 // light devices: while you are inside a work, the room is not drawn at all; its pictures, shapes and shadow are let go from the graphics card
@@ -4657,7 +4657,6 @@ function enterSpace(key){if(inSpace||spaceBusy)return;if(!window[key]){spaceBusy
   $('#spaceFade').style.opacity=1;
   setTimeout(()=>{if(INSP.on)inspClose();if(modalOpen&&!INSP.on)closeModal();
     spaceSave={yaw:player.yaw,pitch:player.pitch};player.yaw=SP.startYaw||0;player.pitch=0;
-    const nt=$('#spaceNote span');if(nt&&SP.note)nt.textContent=SP.note;
     if(AC&&au.master){au.master.gain.cancelScheduledValues(AC.currentTime);au.master.gain.setTargetAtTime(0,AC.currentTime,.3);}   // the room's own sounds fall away
     if(AC&&!spaceOut){spaceOut=AC.createGain();spaceOut.connect(AC.destination);}
     if(spaceOut)spaceOut.gain.value=soundOn?1:0;
