@@ -884,6 +884,20 @@
    },
    "big": false
   },
+  "catvase": {
+   "def": {
+    "title": "睡貓陶瓶",
+    "year": "",
+    "medium": "陶",
+    "size": "",
+    "period": "",
+    "desc": "一只圓圓的素燒陶瓶，瓶肩上蜷著一隻睡著的黑白貓，瓶裡插著幾枝狗尾草。",
+    "pod": 5,
+    "motion": false,
+    "hover": true
+   },
+   "big": false
+  },
   "spotlight": {
    "def": {
     "title": "聚光燈裝置",
