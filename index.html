@@ -2479,7 +2479,7 @@ sea.rotation.x=-Math.PI/2;sea.position.y=-6;scene.add(sea);
 /* wind for the mountain plants: tips sway more than the base, gusts roll across the slope */
 const WIND={uTime:{value:0},uGust:{value:1}};
 function windMaterial(key,amp){const m=new THREE.MeshToonMaterial(Object.assign({vertexColors:true,gradientMap:gradMap,flatShading:true},ONLY_MOUNTAIN));
-  m.customProgramCacheKey=()=>'wind-'+key;
+  m.customProgramCacheKey=()=>'wind';   // every plant shares one shader program (its sway, uAmp, is a uniform): fewer programs to compile when the page opens
   m.onBeforeCompile=sh=>{sh.uniforms.uTime=WIND.uTime;sh.uniforms.uGust=WIND.uGust;sh.uniforms.uAmp={value:amp};
     sh.vertexShader='uniform float uTime;uniform float uGust;uniform float uAmp;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vec2 ip=vec2(0.);
@@ -2767,9 +2767,9 @@ function plantTaiwanForest(){
    const treeGrad=(()=>{const n=12,a=new Uint8Array(n*4);for(let i=0;i<n;i++){const v=Math.round(100+155*Math.pow(i/(n-1),.75));a.set([v,v,v,255],i*4);}
      const t=new THREE.DataTexture(a,n,1);t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;})();   // a softer, deeper ramp than the room's, so crowns read round
    function treeMat(key,amp,flutter,ds){const m=new THREE.MeshToonMaterial(Object.assign({vertexColors:true,gradientMap:treeGrad,side:ds?THREE.DoubleSide:THREE.FrontSide},ONLY_MOUNTAIN));
-     m.customProgramCacheKey=()=>'mtree-'+key;
-     m.onBeforeCompile=sh=>{sh.uniforms.uTime=WIND.uTime;sh.uniforms.uGust=WIND.uGust;
-       sh.vertexShader='uniform float uTime;uniform float uGust;varying float vSky;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+     m.customProgramCacheKey=()=>'mtree-'+(ds?1:0);   // all the trees share two programs (leaves one- or two-sided); sway and flutter are uniforms, not baked into each tree's code
+     m.onBeforeCompile=sh=>{sh.uniforms.uTime=WIND.uTime;sh.uniforms.uGust=WIND.uGust;sh.uniforms.uTAmp={value:amp};sh.uniforms.uTFl={value:flutter};
+       sh.vertexShader='uniform float uTime;uniform float uGust;uniform float uTAmp;uniform float uTFl;varying float vSky;\n'+sh.vertexShader.replace('#include <project_vertex>',`
          vec4 mvPosition=vec4(transformed,1.);vec3 ic=vec3(0.);vec3 wn=objectNormal;
          #ifdef USE_INSTANCING
            mvPosition=instanceMatrix*mvPosition;ic=instanceMatrix[3].xyz;wn=mat3(instanceMatrix)*wn;
@@ -2778,8 +2778,8 @@ function plantTaiwanForest(){
          float hh=max(mvPosition.y,0.);
          float gust=.55+.45*sin(uTime*.35+.05);
          float w=(sin(uTime*1.25+.33)*.65+sin(uTime*2.6+.94)*.22+sin(uTime*4.1-5.05)*.08)*gust*uGust;
-         mvPosition.x+=w*${amp.toFixed(5)}*hh*hh;mvPosition.z+=w*${(amp*.35).toFixed(5)}*hh*hh;
-         float fl=sin(uTime*5.3+ic.x*17.+ic.z*13.+ic.y*11.)*(.4+.6*gust)*uGust*${flutter.toFixed(4)};
+         mvPosition.x+=w*uTAmp*hh*hh;mvPosition.z+=w*uTAmp*.35*hh*hh;
+         float fl=sin(uTime*5.3+ic.x*17.+ic.z*13.+ic.y*11.)*(.4+.6*gust)*uGust*uTFl;
          mvPosition.xyz+=vec3(fl,fl*.5,-fl*.7);
          mvPosition=modelViewMatrix*mvPosition;
          gl_Position=projectionMatrix*mvPosition;`);
@@ -4811,7 +4811,7 @@ function perfTick(now,ms){if(!PERF)return;PERF.n++;PERF.worst=Math.max(PERF.wors
 // when nobody has touched the screen for a while (reading, looking), 20 times a second. Computers keep their full rate.
 const FRAME_MS=MOBILE?1000/30:0,IDLE_MS=1000/20;window.__FRAME_MS=FRAME_MS||1000/60;   // the walk-in spaces judge their own frame time against this
 function frame(now){
-  if(!WARMUP.ready&&!started){requestAnimationFrame(frame);return;}   // 著色程式還在背景編譯：先不畫（見下面的 WARMUP）
+  if((!WARMUP.ready||SOFT_GL)&&!started){requestAnimationFrame(frame);return;}   // 著色程式還在背景編譯：先不畫（見下面的 WARMUP）；沒有顯示卡的電腦：等按了「進入房間」才畫
   if(FRAME_MS){if(joy.x||joy.y)frame.live=now;const idle=now-(frame.live||0)>15000&&!INSP.on&&!inSpace,gap=now-(frame.drawT||0);
     if(gap<(idle?IDLE_MS:FRAME_MS)-4){requestAnimationFrame(frame);return;}frame.drawT=now;frame.idle=idle;}
   frame.n=(frame.n||0)+1;perfTick(now,now-last);tickWorkLoads(now);lodTick(now);if(LOW&&!BATCH.done&&roomReadyAt!==null&&now-roomReadyAt>6000&&!/[?&]nobatch/.test(location.search))batchStatic();adaptRes(now,frame.idle?0:now-last);mountainCull(now);
@@ -4892,6 +4892,9 @@ addEventListener('pointermove',()=>{frame.live=performance.now();},{capture:true
 // 訪客先按「進入房間」就不等了，直接開始畫。錯誤檢查只在 ?perf 時做（每個程式都檢查，會逼網頁停下來等編譯）。
 renderer.debug.checkShaderErrors=!!PERF;
 const WARMUP={ready:false};
+// 沒有顯示卡（用 CPU 模擬畫 3D，例如測試網頁速度的工具、少數舊電腦）：編譯一百多個程式要幾十秒，開場介紹後面就先不畫房間，
+// 等訪客按了「進入房間」才開始，開場畫面才不會整個卡住
+const SOFT_GL=/SwiftShader|llvmpipe|Software|Basic Render/i.test(GPU_NAME);
 try{renderer.compile(scene,camera);}catch(e){}
 if(renderer.compileAsync&&renderer.extensions.has('KHR_parallel_shader_compile'))renderer.compileAsync(scene,camera).then(()=>{WARMUP.ready=true;},()=>{WARMUP.ready=true;});
 setTimeout(()=>{WARMUP.ready=true;},MOBILE?3000:1500);   // 不能查編譯進度的瀏覽器：給顯示卡幾秒在背景編譯
