@@ -491,8 +491,8 @@
             float tip = vn(vec2(sc * 70.0, 1.3));                                                                  // 一根根草尖：越上面越稀疏
             float m = (1.0 - smoothstep(hc - 0.03, hc + 0.01, hy)) * step(smoothstep(hc * 0.55, hc, hy) * 0.8, tip) * uCov;
             vec3 gc = texture2D(uGC, (((vW.xz + ${L.toFixed(1)}) / ${(2 * L).toFixed(1)}) * ${(N - 1).toFixed(1)} + 0.5) / ${N.toFixed(1)}).rgb;   // 腳下地面的顏色（和遠處的草地同一個）
-            vec3 g = gc * mix(0.97, 1.1, smoothstep(hc * 0.5, hc, hy));   // 和地面一樣亮，草尖稍亮
-            g *= vec3(1.0, 0.94, 0.84) * 0.8 + uSunCol * uVis * (1.0 - 0.6 * cloudSh(vW)) * clamp((uSun.y + 0.5) / 1.5, 0.0, 1.0) * 0.38;
+            vec3 g = gc * mix(1.0, 1.07, smoothstep(hc * 0.5, hc, hy));   // 地面顏色已經算好光影：直接用，不再另外打光（不然會比旁邊的草地暗一階）；草尖稍亮
+            g *= 1.0 - 0.22 * cloudSh(vW);   // 雲影：和地面同一套
             { vec2 WD2 = normalize(vec2(0.8, -0.6)), q0 = vW.xz * 0.05 - WD2 * uT * 0.32; float wn = vn(q0) * 0.6 + vn(q0 * 2.4 + 7.0) * 0.3 + vn(q0 * 5.0 + 3.0) * 0.1;   // 遠處的草浪：和地面同一套算法，草浪經過時假草跟著變亮
               float wa = smoothstep(0.42, 0.86, wn), streak = vn(vec2(dot(vW.xz, WD2) * 0.6, dot(vW.xz, vec2(-WD2.y, WD2.x)) * 4.0) - WD2 * uT * 1.2);
               g *= 1.0 + wa * (0.34 + 0.14 * streak) - 0.1; g = mix(g, g * vec3(1.12, 1.1, 0.88), wa * 0.6); }
