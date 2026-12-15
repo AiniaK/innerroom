@@ -340,6 +340,7 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
     <button class="btn primary" id="enter" type="button">進入房間</button>
   </div>
 </div>
+<script>/* 手機（觸控）：開場卡片的操作說明當場換成觸控版，第一次畫面就對 */if(matchMedia('(pointer:coarse)').matches)document.getElementById('keys').innerHTML='<kbd>左下搖桿</kbd><span>走動</span><kbd>右下「蹲下」</kbd><span>切換蹲下／站起</span><kbd>拖曳畫面</kbd><span>環顧四周</span><kbd>輕點</kbd><span>與物件互動</span>';</script>
 <script>/* the button answers at once, even while the room is still being set up: the click is remembered and the room opens as soon as it is ready */
 (function(){var b=document.getElementById('enter');b.addEventListener('click',function(){if(window.__roomReady)return;window.__enterQueued=true;b.textContent='準備中…';b.disabled=true;});})();</script>
 
@@ -4912,7 +4913,7 @@ window.__roomCatalog=()=>{const hover={};targets.forEach(m=>{const a=m.userData&
   const works={};Object.keys(WORKS).forEach(id=>{works[id]={def:Object.assign({},WORKS[id]),big:!!WK[id].big};});
   return {texts,hover,exhibits,works,pods:PODS.length,bigPods:PODS.map((p,i)=>p.big?i:-1).filter(i=>i>=0),wall:{z0:-3.42,z1:3.42,h:3.06,zMin:EX_Z_MIN,zMax:EX_Z_MAX,hMin:.75,hMax:2.2},tv:{w:TV_W,h:TV_H,def:TV_DEF},fireDefault:50};};
 /* ---------- start ---------- */
-if(isTouch){$('#keys').innerHTML='<kbd>左下搖桿</kbd><span>走動</span><kbd>右下「蹲下」</kbd><span>切換蹲下／站起</span><kbd>拖曳畫面</kbd><span>環顧四周</span><kbd>輕點</kbd><span>與物件互動</span>';}
+/* 觸控裝置的操作說明：在開場卡片後面那段小程式裡就換好了（第一次畫面就是對的，不會等主程式跑完才換、讓卡片重畫一次） */
 $('#crouchBtn').addEventListener('click',e=>{touchCrouch=!touchCrouch;e.currentTarget.setAttribute('aria-pressed',touchCrouch);e.currentTarget.textContent=touchCrouch?'站起':'蹲下';});
 $('#enter').addEventListener('click',()=>{if(!window.__roomReady)return;prewarm();loadModels();$('#intro').hidden=true;started=true;startAudio();if(isTouch){$('#joy').hidden=false;$('#crouchBtn').hidden=false;}else tryLock();canvas.focus();updateCursorUI();
   const back=RESUME&&walkable(RESUME.x,RESUME.z)?RESUME:null;   // the page reloaded itself a moment ago (a phone ran short of memory): carry on from where you were
