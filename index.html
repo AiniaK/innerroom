@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>內在房間</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
+<!-- 字型的樣式表不擋住第一次畫面：先用備用字型畫出開場，霞鶩文楷到了再換上（本來就是 display=swap） -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap"></noscript>
 <style>
 /* Layout: full-bleed WebGL room; paper-card UI floats above it. Single warm-cream look by choice. */
 :root{
@@ -344,21 +346,22 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
 <div class="veil" id="modal" hidden><div class="card" id="modalCard" role="dialog" aria-modal="true"></div></div>
 
 <script>/* the owner's saved content (exhibits, book list snapshot…) starts downloading at once, alongside three.js */window.__contentP=fetch('content.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});</script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
-<script src="config.js"></script>
-<script src="data/sakura-lite.js?v=2026-11-18a"></script>
-<script src="models/goldfish-glass/room.js?v=2026-11-18q"></script>
-<script src="models/mirror-wings/room.js?v=2026-11-18s"></script>
-<script src="models/brainhorn/room.js?v=2026-11-18q"></script>
-<script src="models/keychains/room.js?v=2026-11-18w"></script>
-<script src="models/shirts/room.js?v=2026-11-18w"></script>
-<script src="models/pill-jar/room.js?v=2026-11-18q"></script>
-<script src="models/cat-vase/room.js?v=2026-12-13i"></script>
-<script src="models/gashapon/room.js?v=2026-11-25m"></script>
-<script src="models/folder/room.js?v=2026-11-28a"></script>
-<script src="models/caps/room.js?v=2026-11-18w"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script defer src="config.js"></script>
+<script defer src="data/sakura-lite.js?v=2026-11-18a"></script>
+<script defer src="models/goldfish-glass/room.js?v=2026-11-18q"></script>
+<script defer src="models/mirror-wings/room.js?v=2026-11-18s"></script>
+<script defer src="models/brainhorn/room.js?v=2026-11-18q"></script>
+<script defer src="models/keychains/room.js?v=2026-11-18w"></script>
+<script defer src="models/shirts/room.js?v=2026-11-18w"></script>
+<script defer src="models/pill-jar/room.js?v=2026-11-18q"></script>
+<script defer src="models/cat-vase/room.js?v=2026-12-13i"></script>
+<script defer src="models/gashapon/room.js?v=2026-11-25m"></script>
+<script defer src="models/folder/room.js?v=2026-11-28a"></script>
+<script defer src="models/caps/room.js?v=2026-11-18w"></script>
 <script>
-(()=>{
+/* 主程式：等上面那些 defer 的腳本（three.js、各作品的模型）都執行完才開始，所以它們不必擋住開場畫面 */
+document.addEventListener('DOMContentLoaded',()=>{
 'use strict';
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -4923,7 +4926,7 @@ function savePos(){if(!started||inSpace||seat.on)return;const v=JSON.stringify({
   try{sessionStorage.setItem('ir.pos',v);}catch(e){}try{localStorage.setItem('ir.pos',v);}catch(e){}}
 setInterval(savePos,2000);addEventListener('pointerdown',savePos,{capture:true,passive:true});   // also the moment something is tapped (opening a book, picking a work up), before anything heavy starts
 window.__roomReady=true;roomReadyAt=performance.now();if(window.__enterQueued){const b=$('#enter');b.disabled=false;b.textContent='進入房間';b.click();}   // clicked while the room was still being set up: go straight in
-})();
+});
 </script>
 </body>
 </html>
