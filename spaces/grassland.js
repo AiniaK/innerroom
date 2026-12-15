@@ -2,7 +2,7 @@
  * 從稜線往下看外面的大平原：樹林、草原、一條蜿蜒的大河，再遠是山脈。盆地是封閉的：右邊岩壁上一道細細的瀑布沖下來，
  * 變成小溪穿過草原，流進盆底最低處的一座湖（湖面映著天空、太陽和四周的山壁）。
  * 時間固定在清晨：太陽在缺口的方向，剛升起，粉橘色的光從缺口斜斜照進盆地，盆底還有一層薄霧。
- * 太陡的地方（岩壁）不能爬上去，也不能從上面走下來；稜線的外緣是盡頭。
+ * 右側的岩壁不能爬上去，也不能從上面走下來（其他草坡再陡都能走）；稜線的外緣是盡頭。
  * 全部是自己寫的著色器（不用 three 的燈光）：地形的光影在進來時一次算好（含稜線的長影子）；
  * 草：寬一點、有弧度、法線做成圓弧的草葉，柔和的天空光為主，加上包覆的側光和逆光時透出的光，一大片緊密地長著，跟著訪客移動，
  * 遠處的草慢慢變矮，接上同色的地面（不用網點淡出）。草裡點綴一片一片的圓仔花（千日紅）。
@@ -16,7 +16,7 @@
   const SUN = [-0.72, 0.27, -0.676];                         // 太陽：左前方，仰角約 15 度（從稜線較低的那一段照進盆地）
   const PLAIN = -92;                                         // 外面平原的高度（比盆底低 90 公尺）
   const START = { x: 6, z: 34, yaw: 0.3 };                   // 出發點：盆地靠近這一端，面向缺口與太陽那一側
-  const MAXSLOPE = 0.85;                                     // 比這個更陡（約 40 度，畫面上開始出現岩壁）的地方，訪客和狼都走不上去
+  const MAXSLOPE = 0.85;                                     // 右側岩壁那一段比這個更陡（約 40 度）的地方，訪客和狼都走不上去；其他地方再陡都可以走
   const S = { on: false, x: START.x, z: START.z, y: 0, t: 0 };
   let THREE, scene, mats = [], geos = [], texs = [], U, HG = null, VG = null, TREE = null, F = null, CL = null, CREEK = [], RIVER = [], skyMesh, grass, flowers, stoneTex = null, STONEM = null, LOD = [], QL = { q: 1, ft: 16, t: 0, gpu: false }, coarse = false;
   const keepM = (m) => (mats.push(m), m), keepG = (g) => (geos.push(g), g);
@@ -79,13 +79,14 @@
     return lerp(LAKE.y + 0.1 + dm * 0.06, h, sstep(0, 10, dm));
   }
   function heightAt(x, z) { return carveCreek(baseHeight(x, z), CREEK, CL, x, z, 2.2); }
+  function cliffOf(th) { const cn = fbm(Math.cos(th) * 3.2 + 11, Math.sin(th) * 3.2 + 5, 3);   // 岩壁係數（0～1）：盆地右側那幾段岩壁
+    return clamp(sstep(0.15, 0.6, Math.cos(th)) * (1 - Math.exp(-Math.pow(angDist(th, SUNTH), 2) / 0.3)) * sstep(0.3, 0.5, cn) * 1.2, 0, 1); }
   function baseHeight(x, z) {
     const q = qOf(x, z), th = thOf(x, z), R = rimH(th);
     let h = (fbm(x * 0.018 + 3, z * 0.018 + 9, 4) - 0.5) * 2.6 + 0.6 * Math.sin(x * 0.045) * Math.cos(z * 0.035);   // 盆底：緩緩的起伏
     const t = clamp((q - 0.46) / (Q_IN - 0.46), 0, 1);
     // 右側是岩壁：沿著牆忽強忽弱（有的地方是陡壁、有的地方退成陡坡），底線高低不一，壁面有突出的岩塊和凹進去的地方
-    const cn = fbm(Math.cos(th) * 3.2 + 11, Math.sin(th) * 3.2 + 5, 3);
-    const cliff = clamp(sstep(0.15, 0.6, Math.cos(th)) * (1 - Math.exp(-Math.pow(angDist(th, SUNTH), 2) / 0.3)) * sstep(0.3, 0.5, cn) * 1.2, 0, 1);   // 只有右邊幾段是岩壁，其他是草坡
+    const cliff = cliffOf(th);   // 只有右邊幾段是岩壁，其他是草坡
     const tt = clamp(t + (fbm(x * 0.035 + 2, z * 0.035 + 8, 3) - 0.5) * 0.34, 0, 1);
     const bowl = Math.pow(t, 1.75), wall = sstep(0.58, 0.82, tt) * 0.8 + 0.2 * tt;   // 岩壁：稜線下面窄窄的一段陡壁（下面接緩緩的草坡）
     const knobs = (fbm(x * 0.07 + 4, z * 0.07 + 1, 4) - 0.5) * 0.3 * R * cliff * Math.sin(Math.PI * tt) + (fbm(x * 0.2, z * 0.2, 2) - 0.5) * 1.5 * cliff;
@@ -517,12 +518,13 @@
       const ridges = [];
       for (let k = 0; k < 72; k++) { const th = (k / 72) * Math.PI * 2; let ok = true, px = null, pz = null;
         for (let q = 0.55; q <= 0.965 && ok; q += 0.01) { const x = Math.cos(th) * AX * q, z = ZC + Math.sin(th) * AZ * q;
-          if (lakeDm(x, z) < 2) ok = false; else if (steepAt(x, z) > WSTEEP) ok = false; px = x; pz = z; }
+          const lx = -Math.sin(th) * AX, lz = Math.cos(th) * AZ, ll = Math.hypot(lx, lz) / 1.2;   // 稜線要有寬度：中線左右各 1.2 公尺也不能是岩壁
+          if (lakeDm(x, z) < 2) ok = false; else if (wallS(x, z) > WSTEEP - 0.05 || wallS(x + lx / ll, z + lz / ll) > WSTEEP - 0.03 || wallS(x - lx / ll, z - lz / ll) > WSTEEP - 0.03) ok = false; px = x; pz = z; }
         if (ok) ridges.push(th); }
       // 找路用的格子（2 公尺一格）：太陡（岩壁）、孤樹旁邊不能走（湖很淺，可以涉水走過去）；盆地外圍由 q 值另外限制
       const GC = 2, GX0 = -AX, GZ0 = ZC - AZ, GW = Math.ceil((2 * AX) / GC) + 1, GH = Math.ceil((2 * AZ) / GC) + 1, qv = new Float32Array(GW * GH), bad = new Uint8Array(GW * GH);
       for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = GX0 + i * GC, z = GZ0 + j * GC, k = j * GW + i; qv[k] = qOf(x, z);
-        bad[k] = (steepAt(x, z) > WSTEEP && lakeDm(x, z) > 0) || (TREE && Math.hypot(x - TREE.x, z - TREE.z) < 2.6) ? 1 : 0; }
+        bad[k] = (wallS(x, z) > WSTEEP && lakeDm(x, z) > 0) || (TREE && Math.hypot(x - TREE.x, z - TREE.z) < 2.6) ? 1 : 0; }
       const grid = { GC, GX0, GZ0, GW, GH, qv, bad };
       W = { holder, tilt, mixer, act, grid, extra: null, adds: [], bones: P.skeleton.bones, look: 0, neck: [[byBone.Chest, 0.2], [byBone.Ruff, 0.4], [byBone.Skull, 0.4]], cur: null, mats: [mHair, mBody], ridges, x: 0, z: 0, head: 0, pose: 'stand', q: [], step: null, side: 1, px: S.x, pz: S.z, vsp: 0, near: 0, still: 0 };
       wolfReset(); }).catch((e) => console.warn('狼的模型沒有載入', e));
@@ -566,9 +568,10 @@
   // 狼能走的地方：不爬到稜線外面；平常在盆地裡（已經在高處時只准往下走）。湖很淺，可以涉水
   function wolfOK(x, z) { const lim = W.ridgeOK ? 1.0 : Math.max(0.86, qOf(W.x, W.z) + 0.004);
     return qOf(x, z) < lim && !(TREE && Math.hypot(x - TREE.x, z - TREE.z) < 2.2); }
-  // 坡度：地面的傾斜（高度差／水平距離）。坡度 0.85（約 40 度）開始是岩壁：訪客和狼用同一個標準，訪客走得上去的地方狼也走得上去
+  // 坡度：地面的傾斜（高度差／水平距離）。只有右側岩壁那一段、坡度 0.85（約 40 度）以上的地方擋路：訪客和狼用同一個標準
+  const wallS = (x, z) => (Math.cos(thOf(x, z)) > 0.12 && cliffOf(thOf(x, z)) > 0.15 ? steepAt(x, z) : 0);   // 擋路的坡度：只有岩壁那一段的陡處算數，其他地方再陡都走得過去（訪客和狼同一套）
   const WSTEEP = MAXSLOPE, steepAt = (x, z) => Math.hypot(hAt(x + 0.7, z) - hAt(x - 0.7, z), hAt(x, z + 0.7) - hAt(x, z - 0.7)) / 1.4;
-  const stepOK = (x, z) => { const s1 = steepAt(x, z); return s1 < WSTEEP || s1 < steepAt(W.x, W.z) - 0.01; };   // 陡的地方不踩上去（已經在陡處時，可以往緩的地方走）
+  const stepOK = (x, z) => { const s1 = wallS(x, z); return s1 < WSTEEP || s1 < wallS(W.x, W.z) - 0.01; };   // 岩壁不踩上去（已經在岩壁陡處時，可以往緩的地方走）
   function wolfSpot(nearVisitor) {   // 隨便找一個盆地裡的地方：多半在訪客看得到的範圍（25～60 公尺），但不會太靠近訪客
     for (let k = 0; k < 60; k++) { const a = rnd(0, 6.283), fromV = nearVisitor && Math.random() < 0.6, r = fromV ? rnd(25, 60) : rnd(8, 40);
       const x = (fromV ? S.x : W.x) + Math.sin(a) * r, z = (fromV ? S.z : W.z) + Math.cos(a) * r;
@@ -576,6 +579,7 @@
     return [W.x, W.z]; }
   function shoreSpot() { const a = rnd(0, 6.283), r = lakeR(a) + 0.95; return { x: LAKE.x + Math.cos(a) * r, z: LAKE.z + Math.sin(a) * r, head: Math.atan2(-Math.cos(a), -Math.sin(a)) }; }
   const outHead = (x, z) => Math.atan2(x / (AX * AX), (z - ZC) / (AZ * AZ));   // 從盆地往外看的方向
+  function ridgeRoute(th, q0, q1) { const r = [], n = Math.ceil(Math.abs(q1 - q0) / 0.025); for (let k = 1; k <= n; k++) { const q = q0 + (q1 - q0) * k / n; r.push([Math.cos(th) * AX * q, ZC + Math.sin(th) * AZ * q]); } return r; }   // 稜線上下：沿著驗證過的中線走（每 2 公尺左右一個點）
   function ridgePts(th) { return { low: [Math.cos(th) * AX * 0.55, ZC + Math.sin(th) * AZ * 0.55], top: [Math.cos(th) * AX * 0.95, ZC + Math.sin(th) * AZ * 0.95] }; }
   // 每次進草原：狼在哪裡、正在做什麼，完全隨機
   function wolfReset() { if (!W) return;
@@ -593,8 +597,8 @@
     else W.q = [{ clip: first[0], t: rnd(4, 14), fade: 0 }];
     wolfPlace(); }
   function ridgeStay() { const howl = Math.random() < 0.6;   // 在稜線上望著外面，有時坐下來嚎叫（只在稜線上嚎叫）
-    return [{ face: outHead(W.x, W.z) }, { clip: 'Stand', t: rnd(8, 16) }, ...(howl ? [...SIT_SEQ(), { clip: 'Sit', t: 1 }, { clip: 'Howl', once: true, t: 5.1, fade: 0.5 }, { clip: 'Sit', t: rnd(4, 9), fade: 0.6 }] : []),
-      { fn: () => { const l = ridgePts(W.th).low; W.q = [...toStand(), { go: l, gait: 'Walk' }, { fn: () => { W.ridgeOK = false; } }]; } }]; }
+    return [{ face: outHead(W.x, W.z) }, { clip: 'Stand', t: rnd(8, 16) }, ...(howl ? [...SIT_SEQ(), { clip: 'Sit', t: 1 }, { fn: () => howlSound(1.15) }, { clip: 'Howl', once: true, t: 5.1, fade: 0.5 }, { clip: 'Sit', t: rnd(4, 9), fade: 0.6 }] : []),
+      { fn: () => { const l = ridgePts(W.th).low; W.q = [...toStand(), { go: l, gait: 'Walk', route: ridgeRoute(W.th, 0.95, 0.55) }, { fn: () => { W.ridgeOK = false; } }]; } }]; }
   // 狼自己決定接下來做什麼；訪客待得越久，越可能找個地方睡（劇本只有在牠睡著時才會開始）
   function wolfPlan() {
     const pSleep = 0.4 + 4 * Math.min(1, S.t / 240);
@@ -603,7 +607,7 @@
     const s = toStand(), gait = Math.random() < 0.25 ? 'Trot' : 'Walk';
     if (kind === 'drink') { const p = shoreSpot(); s.push({ go: [p.x, p.z], gait }, { face: p.head }, { clip: 'Drink', t: rnd(6, 12) }, { clip: 'Stand', t: rnd(2, 4) }); }
     else if (kind === 'ridge') { W.th = W.ridges[Math.floor(Math.random() * W.ridges.length)]; const R = ridgePts(W.th);
-      s.push({ go: R.low, gait: 'Trot' }, { fn: () => { W.ridgeOK = true; } }, { go: R.top, gait: 'Walk' }, { fn: () => { W.q = ridgeStay(); } }); }
+      s.push({ go: R.low, gait: 'Trot' }, { fn: () => { W.ridgeOK = true; } }, { go: R.top, gait: 'Walk', route: ridgeRoute(W.th, 0.55, 0.95) }, { fn: () => { W.q = ridgeStay(); } }); }
     else { s.push({ go: wolfSpot(true), gait });
       if (kind === 'wander') s.push({ clip: 'Stand', t: rnd(3, 8), watch: true });
       if (kind === 'sniff') s.push({ clip: 'Sniff', t: rnd(4, 9) });
@@ -624,26 +628,31 @@
     const push = (f, k) => { heap.push([f, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
     const pop = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
     const hx = g0 % G.GW, hz = (g0 / G.GW) | 0, H = (k) => { const dx = Math.abs(k % G.GW - hx), dz = Math.abs(((k / G.GW) | 0) - hz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
-    gs[s0] = 0; push(H(s0), s0); let n = 0;
-    while (heap.length && n++ < 40000) { const [, k] = pop(); if (done[k]) continue; done[k] = 1; if (k === g0) break; const ci = k % G.GW, cj = (k / G.GW) | 0;
+    gs[s0] = 0; push(H(s0), s0); let n = 0, bestK = s0, bestH = H(s0);
+    while (heap.length && n++ < 40000) { const [, k] = pop(); if (done[k]) continue; done[k] = 1; if (k === g0) break; if (H(k) < bestH) { bestH = H(k); bestK = k; } const ci = k % G.GW, cj = (k / G.GW) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = ci + di, jj = cj + dj; if (ii < 0 || jj < 0 || ii >= G.GW || jj >= G.GH) continue;
         const k2 = jj * G.GW + ii; if (done[k2] || !free(k2) || (di && dj && (!free(cj * G.GW + ii) || !free(jj * G.GW + ci)))) continue;   // 斜著走不切過障礙的角
         const g = gs[k] + (di && dj ? 1.414 : 1); if (g < gs[k2]) { gs[k2] = g; from[k2] = k; push(g + H(k2), k2); } } }
-    if (!done[g0]) return null;
-    const cells = []; for (let k = g0; k >= 0; k = from[k]) cells.push([G.GX0 + (k % G.GW) * G.GC, G.GZ0 + ((k / G.GW) | 0) * G.GC]); cells.reverse(); if (steepAt(tx, tz) < WSTEEP) cells.push([tx, tz]);   // 終點太陡：停在最近走得到的地方
-    const see = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n2 = Math.ceil(d / 0.8); for (let t = 1; t < n2; t++) { const [i, j] = idx(a[0] + (b[0] - a[0]) * t / n2, a[1] + (b[1] - a[1]) * t / n2); if (!free(j * G.GW + i)) return false; } return true; };
+    const end = done[g0] ? g0 : bestK;   // 目的地被岩壁圍住、走不到：改走到最接近它、又走得到的地方
+    const cells = []; for (let k = end; k >= 0; k = from[k]) cells.push([G.GX0 + (k % G.GW) * G.GC, G.GZ0 + ((k / G.GW) | 0) * G.GC]); cells.reverse(); if (end === g0 && wallS(tx, tz) < WSTEEP) cells.push([tx, tz]);   // 終點太陡：停在最近走得到的地方
+    const see = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n2 = Math.ceil(d / 0.8); for (let t = 1; t < n2; t++) { const [i, j] = idx(a[0] + (b[0] - a[0]) * t / n2, a[1] + (b[1] - a[1]) * t / n2); if (!free(j * G.GW + i)) return false; } for (let t = 1; t < n2 * 2; t++) if (wallS(a[0] + (b[0] - a[0]) * t / (n2 * 2), a[1] + (b[1] - a[1]) * t / (n2 * 2)) > WSTEEP - 0.05) return false; return true; };   // 格子之間的窄岩壁也要避開
     const path = []; let cur = [W.x, W.z], c = 0;   // 拉直：從目前的點，一路看到最遠還看得到的那一點
     while (c < cells.length - 1) { let far = c + 1; for (let k = cells.length - 1; k > c + 1; k--) if (see(cur, cells[k])) { far = k; break; } path.push(cells[far]); cur = cells[far]; c = far; }
+    if (!path.length) path.push(cells[cells.length - 1]);   // 起點和終點在同一格
     return path; }
   // 朝某一點走：頭先轉、身體慢慢轉；轉彎時也一直往前走（最慢一半速度），所以是繞小弧線，不會原地踏步
   function wolfSteer(dt, tx, tz, v, gait, last) { const dx = tx - W.x, dz = tz - W.z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz), dh = wrapA(want - W.head);
     W.head += clamp(dh, -(gait === 'Walk' ? 1.6 : 2.4) * dt, (gait === 'Walk' ? 1.6 : 2.4) * dt); W.lookH = want;   // 頭先轉向要去的方向
     const sp = v * Math.max(0.5, Math.cos(dh)) * (last ? Math.min(1, 0.45 + d / 2.5) : 1), nx = W.x + Math.sin(W.head) * sp * dt, nz = W.z + Math.cos(W.head) * sp * dt;
-    if (stepOK(nx, nz)) { W.x = nx; W.z = nz; } else if (stepOK(nx, W.z)) W.x = nx; else if (stepOK(W.x, nz)) W.z = nz;   // 前面是岩壁：沿著邊滑過去，不爬上去
+    let moved = false; if (stepOK(nx, nz)) { W.x = nx; W.z = nz; moved = true; }
+    else { const side = dh >= 0 ? 1 : -1; for (const a of [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]) { const h = W.head + a * side, x = W.x + Math.sin(h) * sp * dt, z = W.z + Math.cos(h) * sp * dt;   // 前面是岩壁：往旁邊偏一點，沿著岩壁邊走過去（身體也跟著轉），不爬上去
+      if (stepOK(x, z)) { W.x = x; W.z = z; W.head += Math.sign(a * side) * Math.min(Math.abs(a), 2.4 * dt); moved = true; break; } } }
+    W.blk = moved ? 0 : (W.blk || 0) + dt;
     wolfPlay(gait, { fade: 0.35 }); W.act[gait].timeScale = clamp(sp / WGAIT[gait], 0.55, 1.4); return d; }
   function wolfMove(dt, tx, tz, v, gait) { if (Math.hypot(tx - W.x, tz - W.z) < 0.6) return true; wolfSteer(dt, tx, tz, v, gait, true); return false; }   // 跟著訪客的足跡走（路一定走得通）
   function wolfGo(dt, st) {   // 照規劃好的路走
-    if (!st.path) { st.path = (st.free ? null : wolfPath(st.go[0], st.go[1])) || [st.go]; st.pi = 0; st.best = 1e9; st.still = 0; }
+    if (!st.path) { st.path = st.route ? st.route.slice() : (st.free ? null : wolfPath(st.go[0], st.go[1])) || [st.go]; st.pi = 0; st.best = 1e9; st.still = 0; W.blk = 0; }
+    if (W.blk > 0.6) { st.re = (st.re || 0) + 1; if (st.re > 2) { wolfPlay('Stand', { fade: 0.35 }); return true; } st.route = null; st.free = false; st.path = wolfPath(st.go[0], st.go[1]) || [st.go]; st.pi = 0; st.best = 1e9; W.blk = 0; }   // 被岩壁擋住：從現在的位置重新找路；試了兩次還走不了就放棄這個目的地
     while (st.pi < st.path.length - 1 && Math.hypot(st.path[st.pi][0] - W.x, st.path[st.pi][1] - W.z) < 1.6) st.pi++;
     const [tx, tz] = st.path[st.pi], last = st.pi === st.path.length - 1, d = wolfSteer(dt, tx, tz, WGAIT[st.gait], st.gait, last);
     const left = d + (st.path.length - 1 - st.pi); if (left < st.best - 0.05) { st.best = left; st.still = 0; } else st.still += dt;   // 4 秒都沒有更接近：放棄這個目的地
@@ -711,7 +720,7 @@
       if (W.vsp > 0.4) B.hd = Math.atan2(W.vvx, W.vvz); if (B.hd == null) B.hd = Math.atan2(W.x - S.x, W.z - S.z) + Math.PI / 2;
       const fx = Math.sin(B.hd), fz = Math.cos(B.hd), rx = Math.cos(B.hd), rz = -Math.sin(B.hd);
       if (!B.side) B.side = ((W.x - S.x) * rx + (W.z - S.z) * rz) >= 0 ? 1 : -1;
-      const spot = (sd) => [S.x + rx * sd * 2.2 - fx * 0.3, S.z + rz * sd * 2.2 - fz * 0.3], spotOK = (p) => qOf(p[0], p[1]) < 1.02 && steepAt(p[0], p[1]) < WSTEEP && !(TREE && Math.hypot(p[0] - TREE.x, p[1] - TREE.z) < 2.2);
+      const spot = (sd) => [S.x + rx * sd * 2.2 - fx * 0.3, S.z + rz * sd * 2.2 - fz * 0.3], spotOK = (p) => qOf(p[0], p[1]) < 1.02 && wallS(p[0], p[1]) < WSTEEP && !(TREE && Math.hypot(p[0] - TREE.x, p[1] - TREE.z) < 2.2);
       { const dA = Math.hypot(spot(B.side)[0] - W.x, spot(B.side)[1] - W.z), dB = Math.hypot(spot(-B.side)[0] - W.x, spot(-B.side)[1] - W.z); if (dB + 1.5 < dA && spotOK(spot(-B.side))) B.side = -B.side; }   // 你掉頭時，另一側比較近就換邊，不用繞過去
       if (!spotOK(spot(B.side)) && spotOK(spot(-B.side))) B.side = -B.side;
       const side = spotOK(spot(B.side)), tg = side ? spot(B.side) : T[Math.min(B.ti, T.length - 1)], err = side ? Math.hypot(tg[0] - W.x, tg[1] - W.z) : L - 3;
@@ -731,7 +740,7 @@
         B.moving = false; B.idle += dt; if (W.pose === 'stand' && !W.step && !W.q.length) wolfPlay('Stand', { fade: 0.35 });   // 停下來等你：做自己的事，不一直轉過來看
         // 稜線上：走到訪客旁邊，一起望著外面
         if (ridgeNow) { const oh = outHead(S.x, S.z), lx = Math.cos(oh), lz = -Math.sin(oh), sd = ((W.x - S.x) * lx + (W.z - S.z) * lz) >= 0 ? 1 : -1;
-          let sx = S.x + lx * sd * 2.6 - Math.sin(oh) * 0.3, sz = S.z + lz * sd * 2.6 - Math.cos(oh) * 0.3; if (steepAt(sx, sz) > WSTEEP) { sx = S.x - lx * sd * 2.6; sz = S.z - lz * sd * 2.6; }
+          let sx = S.x + lx * sd * 2.6 - Math.sin(oh) * 0.3, sz = S.z + lz * sd * 2.6 - Math.cos(oh) * 0.3; if (wallS(sx, sz) > WSTEEP) { sx = S.x - lx * sd * 2.6; sz = S.z - lz * sd * 2.6; }
           B.phase = 'ridge'; B.at = [S.x, S.z];
           W.q = [...toStand(), { go: [sx, sz], gait: 'Walk' }, { face: oh }, { clip: 'Stand', t: 6 }, ...SIT_SEQ(), { clip: 'Sit', t: 12.1 }, { fn: wolfLightStart }];   // 一起安靜地望著外面（劇本裡不嚎叫）
           W.q.forEach((s) => { if (s.go) s.free = true; }); return; }
@@ -1267,7 +1276,23 @@
     /* 小溪的水聲拿掉了（房主覺得不好聽） */ 
     A.pBird = panner(ac, 6, 1); const bl = ac.createBiquadFilter(); bl.type = 'lowpass'; bl.frequency.value = 6000; A.pBird.connect(bl); bl.connect(A.out); bl.connect(A.verb);
     A.next = t0 + 2.5;
+    if (!A.howlBuf || A.howlAc !== ac) { A.howlBuf = null; A.howlAc = ac;   // 狼嚎：房主給的錄音（grassland/howl.m4a，約 5 秒）
+      fetch(new URL('grassland/howl.m4a?v=1', SRC).href).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then((buf) => { if (A.howlAc === ac) A.howlBuf = buf; }).catch(() => {}); }
+    // 狼嚎的回聲：碰到盆地四周的山壁再傳回來，左右各一道、越傳越悶、越小；狼越遠，送進來的越多
+    A.howlEcho = ac.createGain(); A.howlEcho.connect(A.verb);
+    [[0.48, -0.7, 0.42], [0.83, 0.7, 0.36], [1.31, -0.2, 0.3]].forEach(([dt, pan, fbv]) => { const d = ac.createDelay(3), fb = ac.createGain(), lp = ac.createBiquadFilter(), wet = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      d.delayTime.value = dt; fb.gain.value = fbv; lp.type = 'lowpass'; lp.frequency.value = 1700; wet.gain.value = 0.55; if (pn) pn.pan.value = pan;
+      A.howlEcho.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); (pn ? wet.connect(pn) : wet).connect(A.out); });
   }
+  // 狼嚎：聲音從狼的位置傳過來。越遠越小聲、高音越少（空氣吸掉），也晚一點點才聽到（聲音每秒走 343 公尺）；遠的時候回聲比例變大
+  function howlSound(lag) { if (!A.ac || !A.howlBuf || !W) return; const ac = A.ac, x = W.x, y = hAt(W.x, W.z) + 0.75 * WS, z = W.z;
+    const d = Math.hypot(x - S.x, y - S.y, z - S.z), far = sstep(12, 90, d), REF = 10, att = REF / (REF + Math.max(0, d - REF)), t = ac.currentTime + lag + d / 343;
+    const src = ac.createBufferSource(); src.buffer = A.howlBuf; src.playbackRate.value = 0.97 + Math.random() * 0.06;   // 每次音高差一點點
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 14000 * Math.pow(0.16, far); lp.Q.value = 0.5;
+    const dry = ac.createGain(); dry.gain.value = 0.75; const p = panner(ac, REF, 1); setPos(p, x, y, z);
+    src.connect(lp); lp.connect(dry).connect(p).connect(A.out);
+    const es = ac.createGain(); es.gain.value = 0.75 * att * (0.12 + 1.1 * far); lp.connect(es).connect(A.howlEcho);   // 回聲不跟著位置：從四面八方回來
+    src.start(t); }
   function chirps(t) {   // 一隻晨鳥：兩到五聲短短的鳴叫，有時是一串顫音
     const ac = A.ac, ang = Math.random() * Math.PI * 2, r = 25 + Math.random() * 60; setPos(A.pBird, S.x + Math.cos(ang) * r, S.y + 4 + Math.random() * 10, S.z + Math.sin(ang) * r);
     const trill = Math.random() < 0.3, k = trill ? 8 + Math.floor(Math.random() * 6) : 2 + Math.floor(Math.random() * 4), f0 = 2400 + Math.random() * 1500;
@@ -1293,8 +1318,8 @@
     if (qOf(x1, z1) > Q_WALK) return false;
     if (TREE && Math.hypot(x1 - TREE.x, z1 - TREE.z) < 0.75) return false;   // 孤樹的樹幹
     const d = Math.hypot(x1 - x0, z1 - z0); if (d < 1e-5) return true;
-    const ux = (x1 - x0) / d, uz = (z1 - z0) / d, s1 = steepAt(x1 + ux * 0.3, z1 + uz * 0.3);   // 和狼同一套規則：岩壁（坡度 0.85 以上）不能走；已經在陡處時，往緩的地方可以走
-    return s1 < MAXSLOPE || s1 < steepAt(x0, z0) - 0.01;
+    const ux = (x1 - x0) / d, uz = (z1 - z0) / d, s1 = wallS(x1 + ux * 0.3, z1 + uz * 0.3);   // 和狼同一套規則：只有岩壁那一段的陡處（坡度 0.85 以上）不能走；已經在陡處時，往緩的地方可以走
+    return s1 < MAXSLOPE || s1 < wallS(x0, z0) - 0.01;
   }
   function tick(dt, inp) {
     if (!S.on) return null;
@@ -1337,6 +1362,6 @@
     geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose()); texs.forEach((t) => t.dispose());
     geos = []; mats = []; texs = []; scene = null; HG = null; skyMesh = grass = flowers = null; F = null; TREE = null; W = null;
   }
-  window.GrasslandSpace = { init, enter, exit, tick, render, dispose, startYaw: START.yaw, state: S, get wolf() { return W; }, steepAt: (x, z) => steepAt(x, z),   // steepAt：檢查用（地面坡度）
+  window.GrasslandSpace = { init, enter, exit, tick, render, dispose, startYaw: START.yaw, state: S, get wolf() { return W; }, steepAt: (x, z) => steepAt(x, z), wallS: (x, z) => wallS(x, z),   // 檢查用：地面坡度、擋路的岩壁坡度
     note: '清晨的盆地草原，可以走上稜線，看看外面的世界', exitHint: ['點「離開作品」回到房間', '按 Esc 回到房間'], get on() { return S.on; } };
 })();
