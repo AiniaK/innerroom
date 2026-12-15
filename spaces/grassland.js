@@ -580,7 +580,7 @@
   // 每次進草原：狼在哪裡、正在做什麼，完全隨機
   function wolfReset() { if (!W) return;
     Object.assign(W, { gone: false, bond: null, light: null, q: [], step: null, near: 0, still: 0, fleeing: false, fleeRun: false, vdPrev: null, closing: 0, ridgeOK: false, px: S.x, pz: S.z }); W.holder.visible = true;
-    W.mats.forEach((m) => { m.uniforms.uGlow.value = 0; m.uniforms.uDis.value = 0; m.uniforms.uAlpha.value = 1; m.transparent = false; }); W.nod = 0; if (W.motes) { W.motes.visible = false; W.halo.visible = false; }
+    W.mats.forEach((m) => { m.uniforms.uGlow.value = 0; m.uniforms.uDis.value = 0; m.uniforms.uAlpha.value = 1; m.transparent = false; }); W.nod = 0; W.look = 0; W.lookVel = 0; if (W.motes) { W.motes.visible = false; W.halo.visible = false; }
     let kind = ['walk', 'idle', 'sniff', 'sit', 'rest', 'sleep', 'drink', 'ridge'][Math.floor(Math.random() * 8)]; if (kind === 'ridge' && !W.ridges.length) kind = 'idle';
     let p; if (kind === 'drink') p = shoreSpot(); else if (kind === 'ridge' && W.ridges.length) { const th = W.ridges[Math.floor(Math.random() * W.ridges.length)], t = ridgePts(th).top; p = { x: t[0], z: t[1], head: outHead(t[0], t[1]) }; W.ridgeOK = true; W.th = th; }
     else { W.x = START.x; W.z = START.z; const s = wolfSpot(true); p = { x: s[0], z: s[1], head: rnd(0, 6.283) }; }
@@ -658,10 +658,12 @@
   // 轉頭看訪客：動作播完之後，再把胸口、脖子、頭各轉一點（最多約 83 度）
   const WQ = { a: null, b: null, r: null, Y: null };
   function wolfLook(dt) { if (!WQ.a) { WQ.a = new THREE.Quaternion(); WQ.b = new THREE.Quaternion(); WQ.r = new THREE.Quaternion(); WQ.Y = new THREE.Vector3(0, 1, 0); }
-    const want = W.lookH != null ? clamp(wrapA(W.lookH - W.head), -1.45, 1.45) : W.lookV ? clamp(wrapA(Math.atan2(S.x - W.x, S.z - W.z) - W.head), -1.45, 1.45) : 0;
-    W.look += (want - W.look) * Math.min(1, dt * (W.lookH != null ? 4 : 2)); if (Math.abs(W.look) < 0.003) return;
-    W.holder.updateMatrixWorld(true);
-    for (const [b, k] of W.neck) if (b) boneAdd(b, WQ.Y, W.look * k); }
+    const lim = W.light != null ? 1.15 : 1.45, want = W.lookH != null ? clamp(wrapA(W.lookH - W.head), -lim, lim) : W.lookV ? clamp(wrapA(Math.atan2(S.x - W.x, S.z - W.z) - W.head), -lim, lim) : 0;
+    { const T = W.light != null ? 0.55 : W.lookH != null ? 0.25 : 0.45, om = 2 / T, x = om * dt, ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);   // 平滑地加速、減速（不會一開始就猛轉）
+      const ch = W.look - want, tmp = ((W.lookVel || 0) + om * ch) * dt; W.lookVel = ((W.lookVel || 0) - om * tmp) * ex; W.look = want + (ch + tmp) * ex; }
+    if (Math.abs(W.look) < 0.003) return;
+    W.holder.updateMatrixWorld(true); const wt = W.light != null ? [0.15, 0.4, 0.45] : null;   // 化成光時：胸口、脖子多分擔一些
+    W.neck.forEach(([b, k], i) => { if (b) boneAdd(b, WQ.Y, W.look * (wt ? wt[i] : k)); }); }
   // 骨頭的額外轉動（繞世界的某個軸）：記下來，下一格先還原
   function boneAdd(b, axis, ang) { b.parent.getWorldQuaternion(WQ.a); WQ.r.setFromAxisAngle(axis, ang);
     WQ.b.copy(WQ.a).invert().multiply(WQ.r).multiply(WQ.a); b.quaternion.premultiply(WQ.b); W.adds.push([b, WQ.b.clone().invert()]); b.updateMatrixWorld(true); }
@@ -743,8 +745,8 @@
     } else if (B.phase === 'ridge' && Math.hypot(S.x - B.at[0], S.z - B.at[1]) > 3) {   // 還沒看完就走開了：站起來繼續跟
       B.phase = 'follow'; W.step = null; W.q = toStand(); B.trail = [[W.x, W.z], [S.x, S.z]]; B.ti = 0; }
   }
-  // 化成光（約 15 秒）：先轉頭看你、點一下頭，再轉回去望著外面；同時毛的邊緣透出暖光、光暈亮起來、身體漸漸變透明；
-  // 4～8.8 秒 身體從腳下往上一點一點散開，散開的地方飄出光點往上升；之後光暈慢慢淡去，光點飄散。這次造訪不會再出現
+  // 化成光（約 16 秒）：先慢慢轉頭看你、點一下頭，再轉回去望著外面；同時毛的邊緣透出暖光、光暈亮起來、身體漸漸變透明；
+  // 5～9.6 秒 身體從腳下往上一點一點散開，散開的地方飄出光點往上升；之後光暈慢慢淡去，光點飄散。這次造訪不會再出現
   function wolfLightStart() { W.bond.phase = 'light'; W.light = 0; W.q = [{ clip: 'Sit', t: 1e9 }];
     if (!W.motes) { const n = 420, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), dl = new Float32Array(n), rr = new Float32Array(n), g = keepG(new THREE.BufferGeometry());
       for (let k = 0; k < n; k++) { vel[k * 3] = rnd(-0.15, 0.15); vel[k * 3 + 1] = rnd(0.3, 0.9); vel[k * 3 + 2] = rnd(-0.15, 0.15); rr[k] = Math.random(); }
@@ -767,22 +769,23 @@
     // 光點從身體各處飄出：越低的地方越早（跟著身體由下往上散開）
     const p = W.motes.geometry.attributes.position, dl = W.motes.geometry.attributes.aD, v = new THREE.Vector3(), base = hAt(W.x, W.z); W.holder.updateMatrixWorld(true);
     for (let k = 0; k < p.count; k++) { W.bones[Math.floor(Math.random() * W.bones.length)].getWorldPosition(v);
-      p.setXYZ(k, v.x + rnd(-0.35, 0.35), v.y + rnd(-0.3, 0.3), v.z + rnd(-0.35, 0.35)); dl.setX(k, 4 + clamp((v.y - base) / (1.3 * WS), 0, 1) * 4.6 + rnd(-0.3, 0.5)); }
+      p.setXYZ(k, v.x + rnd(-0.35, 0.35), v.y + rnd(-0.3, 0.3), v.z + rnd(-0.35, 0.35)); dl.setX(k, 5 + clamp((v.y - base) / (1.3 * WS), 0, 1) * 4.6 + rnd(-0.3, 0.5)); }
     p.needsUpdate = true; dl.needsUpdate = true; W.motes.material.uniforms.uAge.value = 0; W.motes.visible = true;
     W.halo.position.set(W.x, base + 0.55 * WS, W.z); W.halo.visible = true; }
   function wolfLightTick(dt) { W.light += dt; const t = W.light;
-    if (t > 0.2 && t < 2.6) W.lookH = Math.atan2(S.x - W.x, S.z - W.z); else if (t >= 2.6 && t < 4.4) W.lookH = W.head;   // 轉頭看你 → 轉回去望著外面
-    W.nod = t > 1.5 && t < 2.5 ? Math.sin(Math.PI * (t - 1.5)) : 0;   // 點一下頭
-    W.mats.forEach((m) => { m.uniforms.uGlow.value = sstep(0, 3.6, t); m.uniforms.uDis.value = t < 4 ? 0 : 0.04 + 0.98 * sstep(4, 8.8, t);
-      m.uniforms.uAlpha.value = 1 - 0.5 * sstep(1.6, 4.4, t) - 0.25 * sstep(4.4, 7.5, t); m.transparent = t > 1.6; });   // 身體漸漸變透明
+    // 頭：0.2 秒起慢慢轉向你 → 停一下 → 2.0～3.3 秒點頭（慢慢低下、停一下、更慢地抬起）→ 停一下 → 3.7 秒起轉回去望著外面
+    if (t > 0.2 && t < 3.7) W.lookH = Math.atan2(S.x - W.x, S.z - W.z); else if (t >= 3.7 && t < 5.6) W.lookH = W.head;
+    const nd = t - 2.0, ease = (x) => x * x * (3 - 2 * x); W.nod = nd <= 0 || nd >= 1.3 ? 0 : nd < 0.5 ? ease(nd / 0.5) : nd < 0.65 ? 1 : 1 - ease((nd - 0.65) / 0.65);
+    W.mats.forEach((m) => { m.uniforms.uGlow.value = sstep(0, 4.4, t); m.uniforms.uDis.value = t < 5 ? 0 : 0.04 + 0.98 * sstep(5, 9.6, t);
+      m.uniforms.uAlpha.value = 1 - 0.5 * sstep(2.2, 5.4, t) - 0.25 * sstep(5.4, 8.4, t); m.transparent = t > 2.2; });   // 身體漸漸變透明
     W.motes.material.uniforms.uAge.value = t;
-    const hs = (1.9 + 0.5 * sstep(0, 9, t)) * WS; W.halo.scale.set(hs, hs, 1); W.halo.material.uniforms.uI.value = sstep(0.3, 3.8, t) * (1 - sstep(7.5, 12, t));
-    if (t > 9) W.holder.visible = false;
-    if (t > 15) { W.motes.visible = false; W.halo.visible = false; W.gone = true; } }
+    const hs = (1.9 + 0.5 * sstep(0, 10, t)) * WS; W.halo.scale.set(hs, hs, 1); W.halo.material.uniforms.uI.value = sstep(0.3, 4.4, t) * (1 - sstep(8.4, 13, t));
+    if (t > 9.8) W.holder.visible = false;
+    if (t > 16) { W.motes.visible = false; W.halo.visible = false; W.gone = true; } }
   // 點頭：繞著頭的左右軸（跟著頭轉的方向）往下再回來
-  const WNOD = 0.5;
+  const WNOD = 0.42;
   function wolfNod() { if (!W.nod) return; const hy = W.head + W.look, ax = (WQ.N = WQ.N || new THREE.Vector3()).set(Math.cos(hy), 0, -Math.sin(hy));
-    W.holder.updateMatrixWorld(true); boneAdd(W.neck[1][0], ax, W.nod * WNOD * 0.4); boneAdd(W.neck[2][0], ax, W.nod * WNOD * 0.6); }
+    W.holder.updateMatrixWorld(true); boneAdd(W.neck[1][0], ax, W.nod * WNOD * 0.6); boneAdd(W.neck[2][0], ax, W.nod * WNOD * 0.4); }   // 主要從脖子根部帶動，頭跟著
   // 模型的前方是 -x：朝向角 head（0 = 往 +z）→ 繞 y 轉 head + 90 度；上下坡時身體跟著前後傾
   function wolfPlace() { const h = hAt(W.x, W.z); W.holder.position.set(W.x, h, W.z); W.holder.rotation.y = W.head + Math.PI / 2;
     const fx = Math.sin(W.head) * 1.4, fz = Math.cos(W.head) * 1.4, pitch = Math.atan((hAt(W.x + fx, W.z + fz) - hAt(W.x - fx, W.z - fz)) / 2.8);
