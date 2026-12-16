@@ -506,7 +506,7 @@
   }
   function wolfLoad() {
     const sc0 = scene;
-    return fetch(new URL('../models/wolf/wolf-lite.glb?v=3', SRC).href).then((r) => r.arrayBuffer()).then((buf) => { if (scene !== sc0) return;
+    return fetch(new URL('../models/wolf/wolf-lite.glb?v=4', SRC).href).then((r) => r.arrayBuffer()).then((buf) => { if (scene !== sc0) return;
       const P = parseSkinnedGlb(buf), mHair = wolfMaterial(true), mBody = wolfMaterial(false);
       P.meshes.forEach(({ g, parent, name, weights }) => { keepG(g); const m = new THREE.SkinnedMesh(g, g.userData.mat === 'Guard_hairs' ? mHair : mBody); m.name = name; m.frustumCulled = false;
         if (g.morphAttributes.position) { m.updateMorphTargets(); if (weights) weights.forEach((w, k) => { m.morphTargetInfluences[k] = w; }); } parent.add(m); });
@@ -534,7 +534,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   // 姿勢的三層：站立／活動（0）、坐（1：Sit、Howl）、趴（2：LieDown、Sleep）。層與層之間用房主做的過場動作：
   // 站 → 坐：SitDown；坐 → 趴：LowerToRest；坐 → 站：RiseSit；趴、睡 → 站：RiseDown；趴下途中要站：依進度混合相鄰兩支 Rise…
-  const WONCE = new Set(['SitDown', 'LowerToRest', 'RiseSit', 'RiseQuarter', 'RiseHalf', 'RiseThreeQuarter', 'RiseDown']), GAITS = ['Walk', 'Trot', 'Gallop'], HEADS = ['Drink', 'Sniff', 'LookUp'];
+  const WONCE = new Set(['Shake', 'SitDown', 'LowerToRest', 'RiseSit', 'RiseQuarter', 'RiseHalf', 'RiseThreeQuarter', 'RiseDown']), GAITS = ['Walk', 'Trot', 'Gallop'], HEADS = ['Drink', 'Sniff', 'LookUp'];
   const RISE = [[0, 'RiseSit'], [0.25, 'RiseQuarter'], [0.452, 'RiseHalf'], [0.655, 'RiseThreeQuarter'], [1, 'RiseDown']];
   function wolfPlay(name, o = {}) { if (!W || !W.act[name]) return; const a = W.act[name], fade = o.fade === undefined ? 0.45 : o.fade;
     if (W.cur === name && !o.once && !o.rev && !WONCE.has(name)) return;
@@ -583,7 +583,7 @@
   function ridgePts(th) { return { low: [Math.cos(th) * AX * 0.55, ZC + Math.sin(th) * AZ * 0.55], top: [Math.cos(th) * AX * 0.95, ZC + Math.sin(th) * AZ * 0.95] }; }
   // 每次進草原：狼在哪裡、正在做什麼，完全隨機
   function wolfReset() { if (!W) return;
-    Object.assign(W, { gone: false, bond: null, light: null, q: [], step: null, near: 0, still: 0, fleeing: false, fleeRun: false, vdPrev: null, closing: 0, ridgeOK: false, px: S.x, pz: S.z }); W.holder.visible = true;
+    Object.assign(W, { gone: false, soak: false, bond: null, light: null, q: [], step: null, near: 0, still: 0, fleeing: false, fleeRun: false, vdPrev: null, closing: 0, ridgeOK: false, px: S.x, pz: S.z }); W.holder.visible = true;
     W.mats.forEach((m) => { m.uniforms.uGlow.value = 0; m.uniforms.uDis.value = 0; m.uniforms.uAlpha.value = 1; m.transparent = false; }); W.nod = 0; W.look = 0; W.lookVel = 0; if (W.motes) { W.motes.visible = false; W.halo.visible = false; }
     let kind = ['walk', 'idle', 'sniff', 'sit', 'rest', 'sleep', 'drink', 'ridge'][Math.floor(Math.random() * 8)]; if (kind === 'ridge' && !W.ridges.length) kind = 'idle';
     let p; if (kind === 'drink') p = shoreSpot(); else if (kind === 'ridge' && W.ridges.length) { const th = W.ridges[Math.floor(Math.random() * W.ridges.length)], t = ridgePts(th).top; p = { x: t[0], z: t[1], head: outHead(t[0], t[1]) }; W.ridgeOK = true; W.th = th; }
@@ -818,6 +818,11 @@
     { const st = W.step, B = W.bond, calm = !!(st && !st.go && st.face === undefined && ['Stand', 'Sit', 'LieDown'].includes(st.clip)) || !!(B && B.phase === 'follow' && !B.moving && !(st && ['Sniff', 'LookUp', 'Dig', 'Drink'].includes(st.clip)));
       if (S.t > (W.gNext || 0)) { W.gEnd = S.t + rnd(2, 3); W.gNext = S.t + rnd(12, 30); }   // 偶爾瞄一眼：每 12～30 秒一次，看 2～3 秒
       W.lookV = W.light == null && W.pose !== 'sleep' && ((B && B.phase === 'wake') || (calm && vd < 25 && S.t < W.gEnd)); }   // 剛睡醒時看著你；其他時候靠近了才偶爾看一下，遠的時候做自己的事
+    { const dm = lakeDm(W.x, W.z), B = W.bond, st = W.step;   // 走過湖中間比較深的地方，毛濕透了：上岸走開一點後，先停下來甩水再繼續（逃跑時先不甩）
+      if (dm < -5) W.soak = true;
+      else if (W.soak && dm > 1.6 && W.pose === 'stand' && W.light == null && !W.fleeing) { const SH = [{ clip: 'Stand', t: 0.35, fade: 0.3 }, { clip: 'Shake', t: 1.85, fade: 0.2 }];
+        if (B && B.phase === 'follow') { W.soak = false; B.waiting = false; W.step = null; W.q = [...SH, { clip: 'Stand', t: 0.3, fade: 0.3 }]; }   // 劇本裡跟著你：甩完再追上來
+        else if (!B && (!st || st.go || st.clip === 'Stand')) { W.soak = false; W.step = null; W.q.unshift(...SH, ...(st ? [st] : [])); } } }   // 甩完接著走原本的路
     wolfRun(dt); wolfUnlook(); W.mixer.update(dt); wolfPlace(); wolfLook(dt); wolfNod();
     { const m = Math.hypot(W.x - (W.wx ?? W.x), W.z - (W.wz ?? W.z)); W.wx = W.x; W.wz = W.z;   // 涉水：每走約 1.1 公尺，腳邊起一圈漣漪（和訪客同一組）
       if (RIP[0].v && lakeDm(W.x, W.z) < -0.2 && W.holder.visible !== false) { W.ripW = (W.ripW || 0) + m; if (W.ripW > 1.1) { W.ripW = 0; const r = RIP[RIP.i % 16].v;
