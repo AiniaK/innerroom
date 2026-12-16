@@ -191,11 +191,16 @@
   /* ---------- 草原上的其他東西：帶穗的高草、孤樹、從缺口照進來的光束、空中飄的細毛、蝴蝶、蜻蜓、偶爾飛過的鳥群 ---------- */
   function extras(blade, inst, PLACE, ext) {
     const V3 = (x, y, z) => new THREE.Vector3(x, y, z), WDv = V3(0.8, 0, -0.6);
+    // 從你的眼睛看過去，這一點的背後是不是湖面（1 = 是）：小白點、飄的細毛擋在湖面前面時不畫，湖面上才不會有白點
+    const OVERLAKE = `float overLake(vec3 p){ vec3 d = p - uCam; if (d.y > -1e-3) return 0.0; float t = (${LAKE.y.toFixed(2)} - uCam.y) / d.y; if (t < 0.0) return 0.0;
+      vec2 e = (uCam.xz + d.xz * t - vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})) / vec2(${LAKE.rx.toFixed(1)}, ${LAKE.rz.toFixed(1)}); return 1.0 - smoothstep(1.1, 1.45, dot(e, e)); }
+      float groundBehind(vec3 p){ vec3 d = normalize(p - uCam); for (int k = 1; k <= 5; k++){ vec3 q = p + d * (float(k * k) * 2.5); if (hfAt(q.xz).r > q.y) return 1.0; } return 0.0; }`;   // 這一點的背後是不是地面（0 = 背後是天空：白點不畫，才不會像星星浮在天上）
     // 帶穗的高草：一片一片地長，比一般的草高；頂端是一團軟軟的毛絨穗（長短、胖瘦、顏色不一），逆光時整團亮起來
     { const SEED = `
-        vec2 wp; vec4 hf; float gh, H, wa; mat3 rotY;
+        vec2 wp; vec4 hf; float gh, H, wa, sEdge; mat3 rotY;
         void seedSetup(){ wp = placeAt(); hf = hfAt(wp); float dist = length(wp - uCam.xz);
-          gh = step(aRnd.w, hf.b * (0.2 + 0.5 * smoothstep(0.45, 0.72, vn(wp * 0.06 + 11.0)))) * smoothstep(uR, uR * 0.5, dist) * freeAt(wp);   // 整片草原零星都有，有些地方比較密
+          gh = step(aRnd.w, hf.b * (0.2 + 0.5 * smoothstep(0.45, 0.72, vn(wp * 0.06 + 11.0)))) * smoothstep(uR * 0.9, uR * 0.4, dist) * freeAt(wp);   // 整片草原零星都有，有些地方比較密
+          sEdge = smoothstep(uR * 0.35, uR * 0.85, dist); gh *= step(sEdge * 0.8, fract(aRnd.y * 3.17));   // 靠近真草範圍的邊緣：穗比一般的草更早變矮、變稀（高高的淺色穗最容易露出邊界）
           H = (0.8 + 0.4 * aRnd.x) * gh; float ang = 2.2143 + (aRnd.z - 0.5) * 1.3, ca = cos(ang), sa = sin(ang); rotY = mat3(ca, 0.0, -sa, 0.0, 1.0, 0.0, sa, 0.0, ca); wa = windAt(wp); }   // 莖要比一般的草（最高約 1.3 公尺）高，穗才露得出來
         vec3 stemAt(float y){ float w = ((0.05 + 0.65 * wa) * (0.8 + 0.4 * aRnd.x) + sin(uT * (1.6 + aRnd.y) + aRnd.z * 30.0) * 0.05) * y * y;
           vec3 l = rotY * vec3(0.0, y * H, 0.1 * y * y * H) + vec3(0.8, 0.0, -0.6) * w * H; l.y -= 0.3 * w * w * H; { vec2 pd; float k = wolfK(wp, pd); float a = k * (0.8 + 0.5 * aRnd.y) * y, hy = l.y; l.xz += pd * hy * sin(a); l.y = hy * cos(a); } return vec3(wp.x, hf.r - 0.04, wp.y) + l; }`;
@@ -221,17 +226,33 @@
       const pg = new THREE.InstancedBufferGeometry(); { const P = [], idx = []; for (let r = 0; r <= 4; r++) P.push(-0.5, r / 4, 0, 0.5, r / 4, 0); for (let r = 0; r < 4; r++) { const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setIndex(idx); }
       pg.setAttribute('aOff', g.attributes.aOff); pg.setAttribute('aRnd', g.attributes.aRnd); pg.instanceCount = NS; geos.push(pg);   // 跟莖用同一組位置和亂數
-      const plume = new THREE.Mesh(pg, shader(`${ATM} ${NOISE} ${PLACE} ${SEED} varying vec2 vUv; varying float vVis; varying vec3 vW; varying vec3 vTint;
-        void main(){ seedSetup(); float r1 = fract(aRnd.y * 7.31), r2 = fract(aRnd.y * 13.7), r3 = fract(aRnd.x * 5.71); float y = position.y, t = mix(0.8 - 0.2 * r1, 1.03, y); vec3 c = stemAt(min(t, 1.0)); if (t > 1.0) c += normalize(stemAt(1.0) - stemAt(0.95)) * (t - 1.0) * H;   // 沿著莖的頂端（再往上多一點）   // 穗的長短不一
+      const plume = new THREE.Mesh(pg, shader(`${ATM} ${NOISE} ${PLACE} ${SEED} varying vec2 vUv; varying float vVis; varying vec3 vW; varying vec3 vTint; varying float vFade;
+        void main(){ seedSetup(); vFade = 1.0 - sEdge * 0.85; float r1 = fract(aRnd.y * 7.31), r2 = fract(aRnd.y * 13.7), r3 = fract(aRnd.x * 5.71); float y = position.y, t = mix(0.8 - 0.2 * r1, 1.03, y); vec3 c = stemAt(min(t, 1.0)); if (t > 1.0) c += normalize(stemAt(1.0) - stemAt(0.95)) * (t - 1.0) * H;   // 沿著莖的頂端（再往上多一點）   // 穗的長短不一
           vec3 ax = normalize(stemAt(1.0) - stemAt(0.7)); vec3 side = normalize(cross(ax, normalize(uCam - c)));
           vec3 p = c + side * position.x * (0.05 + 0.05 * r2) * step(0.001, gh);   // 胖瘦不一
           vTint = r3 < 0.4 ? vec3(0.95, 0.92, 0.84) : (r3 < 0.65 ? vec3(0.92, 0.8, 0.64) : (r3 < 0.85 ? vec3(0.93, 0.86, 0.88) : vec3(0.82, 0.87, 0.7)));   // 米白、淺褐、粉銀、嫩綠
           vUv = vec2(position.x + 0.5, y); vVis = hf.g; vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); if (gh < 0.02) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }`,
-        `${ATM} uniform sampler2D uMap; varying vec2 vUv; varying float vVis; varying vec3 vW; varying vec3 vTint; void main(){ vec4 t = texture2D(uMap, vUv); if (t.a < 0.01) discard;
+        `${ATM} uniform sampler2D uMap; varying vec2 vUv; varying float vVis; varying vec3 vW; varying vec3 vTint; varying float vFade; void main(){ vec4 t = texture2D(uMap, vUv); if (t.a < 0.01) discard;
           vec3 v = normalize(vW - uCam); float back = pow(clamp(dot(v, uSun), 0.0, 1.0), 2.0);
           vec3 light = vec3(0.74, 0.74, 0.8) + uSunCol * vVis * (1.0 - 0.6 * cloudSh(vW)) * (0.45 + 2.6 * back);   // 逆光時整團亮起來
-          gl_FragColor = vec4(atmos(t.rgb * vTint * light, vW), t.a); }`, { uniforms: Object.assign({ uMap: { value: ptex } }, ext), opts: { side: THREE.DoubleSide, transparent: true, depthWrite: false } }));
-      plume.frustumCulled = false; plume.renderOrder = 4; scene.add(plume); }
+          gl_FragColor = vec4(atmos(t.rgb * vTint * light, vW), t.a * vFade); }`, { uniforms: Object.assign({ uMap: { value: ptex } }, ext), opts: { side: THREE.DoubleSide, transparent: true, depthWrite: false } }));
+      plume.frustumCulled = false; plume.renderOrder = 4; scene.add(plume);
+      // 遠處的芒草穗：真的穗只畫到身邊（約 19 公尺）；更遠的地方用一顆顆細長的小白點代替，用同一張分布圖（穗多的那片，遠處也一樣多），從真穗消失的地方接上
+      { const NP = coarse ? 9000 : 26000, fp = new THREE.BufferGeometry(), off = new Float32Array(NP * 2), rn = new Float32Array(NP * 4);
+        for (let k = 0; k < NP; k++) { const a = Math.random() * Math.PI * 2, q = Math.sqrt(Math.random()) * 0.9; off[k * 2] = Math.cos(a) * AX * q; off[k * 2 + 1] = ZC + Math.sin(a) * AZ * q; for (let c = 0; c < 4; c++) rn[k * 4 + c] = Math.random(); }
+        fp.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NP * 3), 3)); fp.setAttribute('aOff', new THREE.BufferAttribute(off, 2)); fp.setAttribute('aRnd', new THREE.BufferAttribute(rn, 4)); geos.push(fp);
+        const m = shader(`${ATM} ${NOISE} ${PLACE} ${OVERLAKE} uniform float uPR; varying float vA; varying vec3 vW; varying vec3 vTint; varying float vVis;
+          void main(){ vec2 wp = aOff; vec4 hf = hfAt(wp); float dist = length(wp - uCam.xz);
+            float keep = step(aRnd.w, hf.b * (0.2 + 0.5 * smoothstep(0.45, 0.72, vn(wp * 0.06 + 11.0)))) * freeAt(wp) * step(aRnd.y, 0.4) * step(${(LAKE.y + 0.25).toFixed(2)}, hf.r);   // 和近處的穗同一個分布（只留約四成，不要太密）；湖裡、湖岸邊不長
+            float wa = windAt(wp), H = 0.95 + 0.35 * aRnd.x; vec3 p = vec3(wp.x + WD.x * wa * 0.4, hf.r + H - 0.2 * wa, wp.y + WD.y * wa * 0.4);   // 跟著風擺
+            vec4 mv = viewMatrix * vec4(p, 1.0); float px = uPR * 0.11 / max(-mv.z, 0.1);   // 遠看的穗約 11 公分長：在畫面上該有多大
+            vA = keep * smoothstep(uR * 0.7, uR, dist) * clamp(px / 3.0, 0.0, 1.0) * (1.0 - overLake(p)) * groundBehind(p);   // 太遠、小到不到幾個像素時不再縮小，改成變淡（不會一閃一閃）
+            float r3 = fract(aRnd.x * 5.71); vTint = r3 < 0.4 ? vec3(0.95, 0.92, 0.84) : (r3 < 0.65 ? vec3(0.92, 0.8, 0.64) : (r3 < 0.85 ? vec3(0.93, 0.86, 0.88) : vec3(0.82, 0.87, 0.7)));   // 和近處的穗同樣的顏色
+            vW = p; vVis = hf.g; gl_PointSize = max(px, 3.0); gl_Position = projectionMatrix * mv; if (vA < 0.01) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }`,
+          `${ATM} varying float vA; varying vec3 vW; varying vec3 vTint; varying float vVis; void main(){ vec2 q = (gl_PointCoord - 0.5) * 2.0; float a = 1.0 - smoothstep(0.35, 1.0, length(vec2(q.x * 4.2, q.y)));   // 細長的一點，像遠看的一根穗
+            vec3 light = vec3(0.62, 0.62, 0.66) + uSunCol * vVis * (1.0 - 0.6 * cloudSh(vW)) * 0.35;   // 不發光：和一般的草一樣受光，不會逆光亮起來
+            gl_FragColor = vec4(atmos(vTint * 0.78 * light, vW), a * vA * 0.85); }`, { uniforms: Object.assign({ uPR: { value: 400 } }, ext), opts: { transparent: true, depthWrite: false } });
+        const pts = new THREE.Points(fp, m); pts.frustumCulled = false; pts.renderOrder = 4; scene.add(pts); F = F || {}; F.farPlume = m; } }
 
     // 一般的上色：自己的顏色 ×（天空光 + 被太陽照到的部分）；會被雲影遮住
     const litMat = (o = {}) => shader(`attribute vec3 color; uniform float uSway; uniform float uT; varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vH;
@@ -276,15 +297,15 @@
         { uniforms: { uD: { value: D } }, opts: { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide } }));
       m.frustumCulled = false; m.renderOrder = 6; scene.add(m); }
 
-    // 空中飄的細毛（像蒲公英的種子），在你四周慢慢順風飄、上下浮；逆光時一閃一閃
+    // 空中飄的細毛（像蒲公英的種子），在你四周慢慢順風飄、上下浮；逆光時一閃一閃（湖上不飄：映在湖面上會像湖裡有白點）
     { const NP = coarse ? 260 : 600, pos = new Float32Array(NP * 3), sd2 = new Float32Array(NP * 4); for (let i = 0; i < NP; i++) { pos[i * 3] = Math.random() * 28; pos[i * 3 + 2] = Math.random() * 28; for (let c = 0; c < 4; c++) sd2[i * 4 + c] = Math.random(); }
       const g = keepG(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(sd2, 4));
       const m = new THREE.Points(g, shader(`${NOISE} uniform sampler2D uHF; uniform vec3 uCam; uniform float uT; uniform float uPR; attribute vec4 seed; varying float vB; varying vec3 vW;
-        vec4 hfAt(vec2 wp){ return texture2D(uHF, (((wp + ${L.toFixed(1)}) / ${(2 * L).toFixed(1)}) * ${(N - 1).toFixed(1)} + 0.5) / ${N.toFixed(1)}); }
+        vec4 hfAt(vec2 wp){ return texture2D(uHF, (((wp + ${L.toFixed(1)}) / ${(2 * L).toFixed(1)}) * ${(N - 1).toFixed(1)} + 0.5) / ${N.toFixed(1)}); } ${OVERLAKE}
         void main(){ vec2 drift = vec2(0.8, -0.6) * uT * (0.35 + 0.4 * seed.x) + vec2(sin(uT * 0.3 + seed.y * 20.0), cos(uT * 0.27 + seed.z * 20.0)) * 0.8;
           vec2 wp = uCam.xz + mod(position.xz + drift - uCam.xz + 14.0, 28.0) - 14.0; vec4 hf = hfAt(wp);
           vec3 p = vec3(wp.x, hf.r + 0.4 + seed.w * 3.2 + sin(uT * (0.5 + seed.x) + seed.y * 30.0) * 0.25, wp.y); vec4 mv = viewMatrix * vec4(p, 1.0);
-          float d = -mv.z; vB = smoothstep(14.0, 8.0, length(wp - uCam.xz)) * hf.g; vW = p; gl_PointSize = clamp(uPR * 0.03 / max(d, 0.1), 1.0, 6.0); gl_Position = projectionMatrix * mv; }`,
+          float d = -mv.z; vB = smoothstep(14.0, 8.0, length(wp - uCam.xz)) * hf.g * step(${(LAKE.y + 0.25).toFixed(2)}, hf.r) * (1.0 - overLake(p)) * groundBehind(p); vW = p; gl_PointSize = clamp(uPR * 0.03 / max(d, 0.1), 1.0, 6.0); gl_Position = projectionMatrix * mv; }`,
         `${ATM} varying float vB; varying vec3 vW; void main(){ vec2 c = gl_PointCoord - 0.5; float r = length(c); if (r > 0.5) discard; vec3 v = normalize(vW - uCam);
           float glint = pow(max(dot(v, uSun), 0.0), 6.0); float a = smoothstep(0.5, 0.1, r) * vB * (0.25 + 1.2 * glint); gl_FragColor = vec4(vec3(1.0, 0.95, 0.85), a); }`,
         { uniforms: { uHF: ext.uHF, uPR: { value: 800 } }, opts: { transparent: true, depthWrite: false } }));
@@ -1007,7 +1028,8 @@
     for (let n = 0; n < tp.count; n++) {
       const x = tp.getX(n), z = tp.getZ(n), i = Math.round((x + L) / STEP), j = Math.round((z + L) / STEP), k = j * N + i; tp.setY(n, HG[k]);
       const ny = nrm[k * 3 + 1], slope = 1 - ny, ndl = Math.max(0, nrm[k * 3] * sd.x + ny * sd.y + nrm[k * 3 + 2] * sd.z), m = fbm(x * 0.05, z * 0.05, 3), m2 = fbm(x * 0.3, z * 0.3, 2);
-      let a = GRASS_BASE.map((c, ci) => lerp(c, GRASS_TOP[ci], 0.35 + 0.25 * m)); { const hi = sstep(0.8, 0.95, qOf(x, z)); a = a.map((c, ci) => lerp(c, [0.3, 0.38, 0.22][ci], hi * 0.6)); }   // 高處的草色淡一點、不要螢光綠                              // 草地（和草葉同一個顏色）
+      let a = GRASS_BASE.map((c, ci) => lerp(c, GRASS_TOP[ci], 0.35 + 0.25 * m)); { const hi = sstep(0.8, 0.95, qOf(x, z)); a = a.map((c, ci) => lerp(c, [0.3, 0.38, 0.22][ci], hi * 0.6)); }   // 高處的草色淡一點、不要螢光綠
+      { const k = 1 - sstep(Q_OUT - 0.02, Q_OUT + 0.22, qOf(x, z)); a = a.map((c, ci) => c * lerp(1, [0.85, 0.88, 0.8][ci], k)); }   // 盆地裡的草地：暗一點、少一點黃，和近處的草在中間接上（地面、假草、草根都用這個顏色）                              // 草地（和草葉同一個顏色）
       const rock = sstep(0.24, 0.42, slope), rc = 0.36 + 0.12 * m2; rk[n] = rock; a = a.map((c, ci) => lerp(c, [rc, rc, rc * 0.96][ci], rock));   // 岩壁
       const [dcr, atc] = polyNear(CREEK, x, z), ci = Math.min(CL.length - 2, Math.floor(atc)), fallK = sstep(0.12, 0.35, (CL[ci] - CL[ci + 1]) / (Math.hypot(CREEK[ci + 1][0] - CREEK[ci][0], CREEK[ci + 1][1] - CREEK[ci][1]) || 1));
       const wet = Math.max(1 - sstep(0.5, 1.2, dcr), 0.45 * (1 - sstep(0.2, 1.6 + 1.2 * fbm(x * 0.3, z * 0.3, 2), lakeDm(x, z))), (1 - sstep(0.4, 1.4 + 0.8 * fbm(x * 0.4, z * 0.4, 2), dcr)) * fallK); a = a.map((c, ci) => lerp(c, [0.2, 0.23, 0.2][ci], wet * 0.8));   // 溪邊、湖邊、瀑布兩旁：濕濕的深色地面
@@ -1166,13 +1188,14 @@
       float windAt(vec2 wp){ float now = gustN(wp, uT), late = gustN(wp, uT - 0.6);   // 回彈：比風團晚一點才鬆開
         return smoothstep(0.42, 0.86, max(now, late * 0.85)); }
       const vec2 WD = vec2(0.8, -0.6);`;
-    const ext = { uHF: { value: hfTex }, uR: { value: R }, uGC: { value: gTex }, uST: { value: stoneTex } };
+    const ext = { uHF: { value: hfTex }, uR: { value: R }, uRE: { value: R }, uGC: { value: gTex }, uST: { value: stoneTex } };
     grass = new THREE.Mesh(inst(blade, NB), shader(
-      `${ATM} ${NOISE} ${PLACE} varying float vY; varying float vX; varying float vVis; varying vec3 vW; varying float vVar; varying vec3 vNr; varying float vWind; uniform sampler2D uGC; varying vec3 vGround; varying float vRootK;
+      `${ATM} ${NOISE} ${PLACE} varying float vY; varying float vX; varying float vVis; varying vec3 vW; varying float vVar; varying vec3 vNr; varying float vWind; uniform sampler2D uGC; varying vec3 vGround; varying float vRootK; varying float vEdge; uniform float uRE;
       vec3 bez(vec3 a, vec3 b, vec3 c, vec3 d, float t){ float u = 1.0 - t; return u*u*u*a + 3.0*u*u*t*b + 3.0*u*t*t*c + t*t*t*d; }
       vec3 bezD(vec3 a, vec3 b, vec3 c, vec3 d, float t){ float u = 1.0 - t; return 3.0*u*u*(b - a) + 6.0*u*t*(c - b) + 3.0*t*t*(d - c); }
       void main(){ vec2 wp = placeAt(); vec4 hf = hfAt(wp); float dist = length(wp - uCam.xz);
         float gh = step(aRnd.w, hf.b) * smoothstep(uR, uR * 0.5, dist) * freeAt(wp);                       // 遠處慢慢變矮（不淡出）
+        float edge = smoothstep(uRE * 0.45, uRE * 0.95, length(wp - uCam.xz)); gh *= step(edge * 0.45, aRnd.y);   // 靠近真草範圍的邊緣：草稍微變稀（uRE：外圍草的半徑，手機腳邊那圈密草也用同一個）
         float patchH = 0.75 + 0.5 * vn(wp * 0.09);
         float H = (0.6 + 0.45 * aRnd.x) * patchH * gh, y01 = position.y, xs = position.x;
         float Wd = 0.034 * (0.7 + 0.6 * aRnd.y) * (1.0 - pow(1.0 - (1.08 - y01), 2.0) * 0.0) * (1.0 - pow(y01, 1.6)) * gh;
@@ -1197,12 +1220,12 @@
         vec4 mv = viewMatrix * vec4(p, 1.0); vec3 fn = rotY * vec3(0.0, 0.0, 1.0); vec3 vd = normalize(uCam - p);
         float vdn = abs(dot(fn, vd)); mv.x += (1.0 - vdn) * (1.0 - vdn) * (xs - 0.5) * Wd * 0.6;
         vGround = texture2D(uGC, (((wp + ${L.toFixed(1)}) / ${(2 * L).toFixed(1)}) * ${(N - 1).toFixed(1)} + 0.5) / ${N.toFixed(1)}).rgb; vRootK = 0.55 + 0.45 * step(0.5, fract(aRnd.z * 13.7));   // 根部用腳下地面的顏色：有的一模一樣、有的只是接近
-        vWind = wa; vY = y01; vX = xs; vVis = hf.g; vW = p; vVar = fract(aRnd.x * 7.31 + vn(wp * 0.25) * 0.6); vNr = nr;
+        vEdge = edge; vWind = wa; vY = y01; vX = xs; vVis = hf.g; vW = p; vVar = fract(aRnd.x * 7.31 + vn(wp * 0.25) * 0.6); vNr = nr;
         gl_Position = projectionMatrix * mv; if (gh < 0.02) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }`,
-      `${ATM} varying float vY; varying float vX; varying float vVis; varying vec3 vW; varying float vVar; varying vec3 vNr; varying float vWind; varying vec3 vGround; varying float vRootK;
+      `${ATM} varying float vY; varying float vX; varying float vVis; varying vec3 vW; varying float vVar; varying vec3 vNr; varying float vWind; varying vec3 vGround; varying float vRootK; varying float vEdge;
       void main(){ vec3 base = vec3(${GRASS_BASE.join(', ')}), top = vec3(${GRASS_TOP.join(', ')});
         top *= mix(vec3(0.95, 0.97, 1.0), vec3(1.06, 1.04, 0.96), vVar);   // 顏色只差一點點
-        top = mix(top, vec3(0.62, 0.56, 0.36), step(0.84, fract(vVar * 5.3)) * 0.75);   // 少數草葉的上半段帶點枯黃，和穗的顏色接得上
+        top = mix(top, vec3(0.62, 0.56, 0.36), step(0.88, fract(vVar * 5.3)) * 0.6);   // 少數草葉的上半段帶點枯黃，和穗的顏色接得上（少一點、淡一點，不要比遠處的草地黃太多）
         vec3 a = mix(base, top, smoothstep(0.0, 0.95, vY)) ;   // 根部不再壓暗
         vec3 n = normalize(vNr); if (!gl_FrontFacing) n = -n; n = normalize(vec3(n.x, abs(n.y) * 0.6 + 0.4, n.z));
         vec3 v = normalize(uCam - vW);
@@ -1213,7 +1236,9 @@
         float sheen = smoothstep(0.3, 1.0, vWind) * vY; light *= 1.0 + 0.32 * sheen; a = mix(a, a * vec3(1.08, 1.06, 0.9), sheen);
         float spk = step(0.993, fract(sin(dot(floor(vW * 55.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453)) * smoothstep(0.7, 1.0, vY) * vVis * (1.0 - cloudSh(vW)) * pow(clamp(dot(-v, uSun), 0.0, 1.0), 2.0) * (0.5 + 0.5 * sin(uT * 4.0 + vW.x * 30.0));
         light += vec3(1.0, 0.97, 0.9) * spk * 6.0;   // 露珠   // 被風壓彎的草反光，一道道亮帶在草原上滾過
-        vec3 gc = vGround * (1.0 - 0.22 * cloudSh(vW)); vec3 col = mix(gc, a * light, 1.0 - vRootK * (1.0 - smoothstep(0.0, 0.5, vY)));   // 根部慢慢融進地面的顏色
+        vec3 gc = vGround * (1.0 - 0.22 * cloudSh(vW)); vec3 col = mix(gc, a * light * vec3(1.12, 1.12, 1.22), 1.0 - vRootK * (1.0 - smoothstep(0.0, 0.5, vY)));   // 根部慢慢融進地面的顏色
+        { float wa = vWind; vec3 far = gc * (0.9 + wa * 0.4); far = mix(far, far * vec3(1.12, 1.1, 0.88), wa * 0.6);   // 遠處地面在這一點的樣子（地面顏色＋草浪變亮＋雲影，和地面同一套）（地面顏色＋草浪變亮＋雲影，和地面同一套）
+          col = mix(col, far * (0.96 + 0.08 * vVar), vEdge * 0.85); }   // 越接近真草範圍的邊緣，草葉越像遠處的地面：邊界慢慢淡掉，不是一條線
         gl_FragColor = vec4(atmos(col, vW), 1.0); }`, { uniforms: ext, opts: { side: THREE.DoubleSide } }));
     grass.frustumCulled = false; scene.add(grass);
     if (coarse) {   // 手機：草的總量少一點，但訪客腳邊（約一步半內）另外補一圈密草，兩步多之後淡出、接上外圍的草，低頭看還是茂密的
@@ -1236,7 +1261,7 @@
       fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); fg.setAttribute('part', new THREE.Float32BufferAttribute(PT, 1)); }
     flowers = new THREE.Mesh(inst(fg, NF), shader(
       `${ATM} ${NOISE} ${PLACE} attribute vec3 color; attribute float part; varying vec3 vW; varying float vVis; varying vec3 vC; varying float vPart;
-      void main(){ vec2 wp = placeAt(); vec4 hf = hfAt(wp); float dist = length(wp - uCam.xz); float pch = vn(wp * 0.07 + 3.0) * 0.7 + vn(wp * 0.21) * 0.3; float keep = freeAt(wp) * step(aRnd.w, hf.b * 0.9) * smoothstep(uR, uR * 0.6, dist) * step(0.52, pch) * step(aRnd.y, smoothstep(0.52, 0.75, pch) * 1.4);   // 一片一片聚在一起
+      void main(){ vec2 wp = placeAt(); vec4 hf = hfAt(wp); float dist = length(wp - uCam.xz); float pch = vn(wp * 0.07 + 3.0) * 0.7 + vn(wp * 0.21) * 0.3; float keep = freeAt(wp) * step(aRnd.w, hf.b * 0.9) * smoothstep(uR, uR * 0.6, dist) * step(smoothstep(uR * 0.45, uR * 0.9, dist) * 0.9, fract(aRnd.y * 5.3)) * step(0.52, pch) * step(aRnd.y, smoothstep(0.52, 0.75, pch) * 1.4);   // 一片一片聚在一起
         float H = (0.45 + 0.35 * aRnd.x) * keep; float w = windAt(wp) * 0.7; vec3 head = vec3(wp.x + WD.x * w * H * 0.6, hf.r + H * (1.0 - 0.15 * w * w), wp.y + WD.y * w * H * 0.6);
         { vec2 pd; float k = wolfK(wp, pd); float a = k * (0.8 + 0.5 * aRnd.y), hh = head.y - hf.r; head.xz += pd * hh * sin(a); head.y = hf.r + hh * cos(a); }
         float ang = aRnd.z * 6.2832, ca = cos(ang), sa = sin(ang); vec3 lp = position;
@@ -1349,7 +1374,7 @@
         if (coarse || /Intel|Mali|Adreno|PowerVR|SwiftShader/i.test(name)) { QL.q = 0.5; LOD.forEach(([g, n]) => { g.instanceCount = Math.round(n * QL.q); }); } } catch (e) {} }
     camera.position.set(pose.x, pose.y, pose.z); camera.rotation.set(inp.pitch, inp.yaw, 0);
     const near = camera.near, far = camera.far; camera.near = 0.08; camera.far = 9000; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    U.uCam.value.copy(camera.position); skyMesh.position.copy(camera.position); if (F && F.fluffMat) F.fluffMat.uniforms.uPR.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    U.uCam.value.copy(camera.position); skyMesh.position.copy(camera.position); if (F && F.fluffMat) F.fluffMat.uniforms.uPR.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5; if (F && F.farPlume) F.farPlume.uniforms.uPR.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     audioTick(camera);
     if (W && !W.gone && W.light == null) { WFR.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); WFR.f.setFromProjectionMatrix(WFR.m); WFR.s.center.set(W.x, W.holder.position.y + 1.2, W.z); W.holder.visible = WFR.f.intersectsSphere(WFR.s); }   // 不在畫面裡就不畫狼
     if (W && W.motes) { W.motes.material.uniforms.uPR.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5; W.halo.quaternion.copy(camera.quaternion); }   // 光暈永遠面向你
