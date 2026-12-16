@@ -1292,7 +1292,8 @@
     const pink = noiseBuf(ac, 5, true), white = noiseBuf(ac, 3, false); A.srcs = [];
     // 背景音樂：房主選的輕柔曲子（grassland/music.m4a，約 75 秒），小小聲地循環。用串流播放，不必整首解開放進記憶體（手機省記憶體）
     try { const el = new Audio(new URL('grassland/music.m4a?v=1', SRC).href); el.loop = true; el.preload = 'auto'; el.playsInline = true;
-      const mg = ac.createGain(); mg.gain.value = 0.14; ac.createMediaElementSource(el).connect(mg); mg.connect(A.out); A.music = el;
+      const mg = ac.createGain(); mg.gain.value = 0.14; ac.createMediaElementSource(el).connect(mg); mg.connect(A.out); A.music = el; A.mW = { last: -1, stuck: 0, tries: 0, at: 0 };
+      el.addEventListener('ended', () => { if (A.music !== el) return; try { el.currentTime = 0; } catch (e) {} el.play().catch(() => {}); });   // 循環時跳不回開頭（有的瀏覽器、伺服器會拒絕）：自己從頭再播
       // 回音：送進草原的空間殘響，再加上左右兩道慢慢變小、變悶的回聲（像碰到遠處山壁再傳回來）
       const vs = ac.createGain(); vs.gain.value = 0.9; mg.connect(vs).connect(A.verb);
       [[0.42, -0.6], [0.63, 0.6]].forEach(([dt, pan]) => { const d = ac.createDelay(2), fb = ac.createGain(), lp = ac.createBiquadFilter(), wet = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
@@ -1338,6 +1339,17 @@
     const high = sstep(4, 30, S.y - 1.6), gust = 0.6 + 0.4 * Math.sin(now * 0.31) * Math.sin(now * 0.17 + 1);
     A.wind.gain.setTargetAtTime((0.035 + 0.07 * high) * gust, now, 0.5); A.rustle.gain.setTargetAtTime(0.012 * gust * (1 - 0.6 * high), now, 0.5);
     if (A.next < now + 0.2) { chirps(A.next); A.next += 3 + Math.random() * 7; }
+    // 音樂的看門狗（和主房間的音樂同一套）：每 1.5 秒看一次。被暫停（手機鎖螢幕、來電、別的 App 出聲）就再播；播完停住就從頭播；
+    // 卡住很久沒前進（網路斷斷續續）才重新載入、接回原本的位置，而且一次比一次等久，最多三次
+    const el = A.music, w = A.mW, pn = performance.now() / 1000;
+    if (el && w && pn > w.at) { w.at = pn + 1.5;
+      if (ac.state !== 'running') ac.resume().catch(() => {});   // 被暫停、或 Safari 的「被打斷」（換輸出裝置、睡眠喚醒）
+      if (el.ended) { try { el.currentTime = 0; } catch (e) {} el.play().catch(() => {}); w.stuck = 0; }
+      else if (el.paused) { el.play().catch(() => {}); w.stuck = 0; }
+      else if (Math.abs(el.currentTime - w.last) < 0.01) { if (++w.stuck >= 8 * (1 + w.tries) && w.tries < 3) { w.tries++; w.stuck = 0; const t = el.currentTime, src = el.currentSrc;
+          if (src) { el.src = src; el.addEventListener('loadedmetadata', () => { try { el.currentTime = t; } catch (e) {} }, { once: true }); el.play().catch(() => {}); } } }
+      else { w.stuck = 0; w.tries = 0; }
+      w.last = el.currentTime; }
   }
   // 離開時：聲音淡出，音樂跟著淡出後停掉
   function audioStop() { if (!A.ac) return; if (A.music) { const el = A.music; A.music = null; setTimeout(() => { el.pause(); el.removeAttribute('src'); el.load(); }, 1600); } const o = A.out, ac = A.ac; o.gain.setTargetAtTime(0, ac.currentTime, 0.3); const ss = A.srcs; setTimeout(() => { ss.forEach((s) => { try { s.stop(); } catch (e) {} }); try { o.disconnect(); } catch (e) {} }, 1600); A.ac = null; }
