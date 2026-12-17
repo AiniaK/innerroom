@@ -139,10 +139,27 @@
     const N = RING.n, pos = new Float32Array(N * 3), seed = []; for (let i = 0; i < N; i++) seed.push([Math.random() * 6.283, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 0.02]);
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const tex = dotTex();
-    const dotM = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(1.0, 0.72, 0.36), size: 0.018, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const haloM = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(1.0, 0.62, 0.22), size: 0.075, sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
-    const dots = new THREE.Points(pg, dotM), halos = new THREE.Points(pg, haloM);
-    [dots, halos].forEach((o) => { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 5; ring.add(o); meshes.push(o); });
+    // 光點繞到身體後面時，隔著磨砂玻璃看：清楚的點淡掉，換成一團大大、模糊、帶一點淡紫的柔光；繞出來再變回清楚
+    // 做法：每一格畫面算「從眼睛到這顆光點的視線，穿過身體哪幾塊、穿得多深」（每塊身體當成一顆橢圓球），用 0～1 的 hid 表示；疊加混色下顏色乘 0 就看不見
+    const front = new Float32Array(N * 3).fill(1), back = new Float32Array(N * 3), pgF = pg.clone(), pgB = pg.clone();
+    pgF.setAttribute('position', pg.attributes.position); pgB.setAttribute('position', pg.attributes.position);   // 位置共用同一份
+    pgF.setAttribute('color', new THREE.BufferAttribute(front, 3)); pgB.setAttribute('color', new THREE.BufferAttribute(back, 3));
+    const dotM = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(1.0, 0.72, 0.36), size: 0.018, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true });
+    const haloM = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(1.0, 0.62, 0.22), size: 0.075, sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true });
+    const fogM = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(0.95, 0.68, 0.62), size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true });   // 玻璃後面：糊成一團的光
+    const fog2M = new THREE.PointsMaterial({ map: tex, color: new THREE.Color(0.78, 0.6, 0.85), size: 0.13, sizeAttenuation: true, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true });   // 再外面一圈很淡的淡紫散光
+    const dots = new THREE.Points(pgF, dotM), halos = new THREE.Points(pgF, haloM), fogs = new THREE.Points(pgB, fogM), fogs2 = new THREE.Points(pgB, fog2M);
+    [dots, halos, fogs, fogs2].forEach((o) => { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 5; ring.add(o); meshes.push(o); });
+    const inv = PARTS.map(() => new THREE.Matrix4()), cL = new THREE.Vector3(), pW = new THREE.Vector3(), pL = new THREE.Vector3(), dL = new THREE.Vector3();
+    dots.onBeforeRender = (renderer, scene, camera) => {   // 用這一次畫面的相機算（房間、拿起來看都對）
+      segs.forEach((m, k) => inv[k].copy(m.matrixWorld).invert());
+      for (let i = 0; i < N; i++) { pW.fromArray(pos, i * 3).applyMatrix4(ring.matrixWorld); let hid = 0;
+        for (let k = 0; k < segs.length && hid < 1; k++) { const P = PARTS[k];
+          cL.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv[k]).divide(dL.set(P.rx, P.ry, P.rz)); pL.copy(pW).applyMatrix4(inv[k]).divide(dL);   // 換到這塊身體自己的座標，再縮成單位球
+          dL.subVectors(pL, cL); const tt = Math.min(1, Math.max(0, -cL.dot(dL) / dL.lengthSq())), md = cL.addScaledVector(dL, tt).length();   // 視線離這塊身體中心最近多近
+          hid = Math.max(hid, 1 - Math.min(1, Math.max(0, (md - 0.82) / 0.26))); }
+        hid = hid * hid * (3 - 2 * hid); front[i * 3] = front[i * 3 + 1] = front[i * 3 + 2] = 1 - hid; back[i * 3] = back[i * 3 + 1] = back[i * 3 + 2] = hid; }
+      pgF.attributes.color.needsUpdate = true; pgB.attributes.color.needsUpdate = true; };
 
     let t = Math.random() * 10, spin = 0;
     const wp = new THREE.Vector3(), ws = new THREE.Vector3();
@@ -162,7 +179,7 @@
         for (let i = 0; i < N; i++) { const s = seed[i], a = (i / N) * Math.PI * 2 + spin, r = RING.r + s[2];   // 每顆光點各自上下浮動
           pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = Math.sin(t * s[1] + s[0]) * 0.018; pos[i * 3 + 2] = Math.sin(a) * r; }
         pg.attributes.position.needsUpdate = true;
-        dotM.size = 0.018 * ws.x * (0.92 + 0.08 * br); haloM.size = 0.075 * ws.x; },   // 光點的大小用世界單位：跟著整座雕像的縮放
+        dotM.size = 0.018 * ws.x * (0.92 + 0.08 * br); haloM.size = 0.075 * ws.x; fogM.size = 0.06 * ws.x; fog2M.size = 0.13 * ws.x; },   // 光點的大小用世界單位：跟著整座雕像的縮放
     };
     api.tick(0);
     return Promise.resolve(api);
