@@ -5,6 +5,9 @@
         "pop": false,
         "hov": false
       },
+      "water": {
+        "pop": false
+      },
       "storebox": {
         "b": "這裡收納曾經放在牆上的物件",
         "h": "這裡收納曾經放在牆上的物件",
@@ -122,9 +125,6 @@
       },
       "pocky": {
         "h": "Pocky",
-        "pop": false
-      },
-      "water": {
         "pop": false
       },
       "sweets": {
@@ -334,6 +334,11 @@
       "photobox": {
         "t": "一些照片",
         "h": "一些照片"
+      },
+      "sillphoto": {
+        "t": "「我」的合照",
+        "b": "我在這裡遇見我的高我與小我，有段時間會一起聊天。",
+        "h": "「我」的合照"
       },
       "pills_ask": {
         "pop": false,
@@ -594,9 +599,9 @@
       }
     ]
   },
-  "savedAt": 1797480494007,
+  "savedAt": 1797522640326,
   "journalSnap": {
-    "at": 1797480494553,
+    "at": 1797522641523,
     "dream": [
       {
         "id": "4184acf6-5651-80f1-b5b2-eac095f5ca49",
