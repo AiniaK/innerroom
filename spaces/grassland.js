@@ -1,5 +1,5 @@
 /* 「草原」（房主用 Unreal 做的影像作品）：清晨的盆地草原。訪客可以在盆地裡走，也可以走上一圈寬寬的稜線，
- * 從稜線往下看外面的大平原：樹林、草原、一條蜿蜒的大河，再遠是山脈。盆地是封閉的：右邊岩壁上一道細細的瀑布沖下來，
+ * 從稜線往下看外面的大平原：樹林、草原、一條蜿蜒的大河，再遠是一圈有森林、岩壁和雪峰的山脈。盆地是封閉的：右邊岩壁上一道細細的瀑布沖下來，
  * 變成小溪穿過草原，流進盆底最低處的一座湖（湖面映著天空、太陽和四周的山壁）。
  * 時間固定在清晨：太陽在缺口的方向，剛升起，粉橘色的光從缺口斜斜照進盆地，盆底還有一層薄霧。
  * 右側的岩壁不能爬上去，也不能從上面走下來（其他草坡再陡都能走）；稜線的外緣是盡頭。
@@ -15,6 +15,7 @@
   const Q_IN = 0.9, Q_OUT = 1.06, Q_WALK = 1.04;             // 稜線的平台：從 q 0.9 到 1.06；訪客最遠走到 1.04
   const SUN = [-0.72, 0.27, -0.676];                         // 太陽：左前方，仰角約 15 度（從稜線較低的那一段照進盆地）
   const PLAIN = -92;                                         // 外面平原的高度（比盆底低 90 公尺）
+  const SUN_SEEN = 10 * Math.PI / 180;                       // 天上看到的太陽：比打光的方向低一點（仰角約 10 度），剛好貼著遠山的稜線、被遮掉一點；照在草原上的光還是用 SUN
   const START = { x: 6, z: 34, yaw: 0.3 };                   // 出發點：盆地靠近這一端，面向缺口與太陽那一側
   const MAXSLOPE = 0.85;                                     // 右側岩壁那一段比這個更陡（約 40 度）的地方，訪客和狼都走不上去；其他地方再陡都可以走
   const S = { on: false, x: START.x, z: START.z, y: 0, t: 0 };
@@ -103,10 +104,10 @@
 
   /* ---------- 共用的大氣：距離霧 + 盆底的薄霧（隨高度變淡），朝太陽的方向帶暖色 ---------- */
   const ATM = `
-    uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uCam; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uFogD; uniform float uMistD; uniform float uMistY; uniform float uMistH; uniform float uT;
+    uniform vec3 uSun; uniform vec3 uSunV; uniform vec3 uSunCol; uniform vec3 uCam; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uFogD; uniform float uMistD; uniform float uMistY; uniform float uMistH; uniform float uT;
     vec3 atmos(vec3 col, vec3 wp){
       vec3 d = wp - uCam; float dist = length(d); vec3 dir = d / max(dist, 1e-3);
-      vec3 haze = mix(uHaze, uHazeSun, pow(max(dot(dir, uSun), 0.0), 5.0));
+      vec3 haze = mix(uHaze, uHazeSun, pow(max(dot(dir, uSunV), 0.0), 5.0));
       float h0 = uCam.y - uMistY, h1 = wp.y - uMistY, dh = h1 - h0;
       float e0 = exp(-max(h0, 0.0) / uMistH), e1 = exp(-max(h1, 0.0) / uMistH);
       float fm = abs(dh) > 0.05 ? clamp(uMistH * (e0 - e1) / dh, 0.0, 1.0) : e0;
@@ -948,7 +949,7 @@
     return new THREE.Mesh(g, shader(WP, `${ATM} ${NOISE} uniform sampler2D uHF; uniform sampler2D uRim; uniform float uLY; varying vec3 vW;
       uniform vec4 uRip[16];
       float wv(vec2 p){ return vn(p * 0.6 + vec2(uT * 0.04, uT * 0.015)) * 0.7 + vn(p * 1.7 + vec2(-uT * 0.03, uT * 0.05)) * 0.3 + 0.0 * vn(p * 5.3 + vec2(uT * 0.3, -uT * 0.2)) * 0.1; }
-      vec3 skyC(vec3 r){ float s = max(dot(r, uSun), 0.0);
+      vec3 skyC(vec3 r){ float s = max(dot(r, uSunV), 0.0);
         vec3 hor = mix(vec3(0.80, 0.77, 0.80), vec3(0.98, 0.79, 0.62), pow(s, 2.5)); vec3 c = mix(hor, vec3(0.45, 0.54, 0.68), smoothstep(0.14, 0.75, r.y));
         return c + vec3(1.0, 0.82, 0.62) * (pow(s, 60.0) * 0.45 + pow(s, 7.0) * 0.16); }
       void main(){
@@ -968,7 +969,7 @@
         float wall = smoothstep(-0.015, 0.015, (H - vW.y) / t - r.y / max(length(r.xz), 1e-3));
         float lit = clamp(dot(-normalize(hit), normalize(uSun.xz)), 0.0, 1.0);
         vec3 wc = mix(vec3(0.17, 0.22, 0.19), vec3(0.48, 0.45, 0.4), lit * 0.8); wc = mix(wc, mix(uHaze, uHazeSun, pow(max(dot(normalize(vec3(rd.x, 0.15, rd.y)), uSun), 0.0), 5.0)) * 0.9, 1.0 - exp(-t * 0.0045));   // 倒影比山本身暗一點
-        vec3 refl = mix(skyC(r), wc, wall) + vec3(1.0, 0.9, 0.75) * pow(max(dot(r, uSun), 0.0), 400.0) * 3.0 * (1.0 - wall);
+        vec3 refl = mix(skyC(r), wc, wall) + vec3(1.0, 0.9, 0.75) * pow(max(dot(r, uSunV), 0.0), 400.0) * 3.0 * (1.0 - wall);
         // 水裡：淺的地方看到湖底的小石子，深的地方暗暗的青綠
         float peb = vn(p * 3.0) * 0.6 + vn(p * 9.0) * 0.4; vec3 bedC = mix(vec3(0.24, 0.24, 0.2), vec3(0.36, 0.34, 0.28), peb);
         vec3 body = mix(bedC * 0.8, vec3(0.07, 0.14, 0.15), 0.9 * smoothstep(0.0, 0.6, max(dep, 0.0)));   // 淺湖：腳邊看得到湖底
@@ -983,7 +984,7 @@
     THREE = T; scene = new THREE.Scene(); LOD = []; QL = { q: 1, ft: 16, t: 0, gpu: false };
     coarse = (typeof matchMedia !== 'undefined' && matchMedia('(pointer:coarse)').matches) || (navigator.hardwareConcurrency || 8) <= 4;
     const V = (a) => new THREE.Vector3(...a);
-    U = { uWolf: { value: new THREE.Vector4(0, 0, 0, 1) }, uWolfK: { value: V([1, 0.7, 0]) }, uSun: { value: V(SUN).normalize() }, uSunCol: { value: V([0.86, 0.69, 0.53]) }, uCam: { value: V([0, 0, 0]) }, uHaze: { value: V([0.77, 0.76, 0.8]) }, uHazeSun: { value: V([0.97, 0.82, 0.66]) },
+    U = { uWolf: { value: new THREE.Vector4(0, 0, 0, 1) }, uWolfK: { value: V([1, 0.7, 0]) }, uSun: { value: V(SUN).normalize() }, uSunV: { value: V([SUN[0], 0, SUN[2]]).normalize().multiplyScalar(Math.cos(SUN_SEEN)).setY(Math.sin(SUN_SEEN)) }, uSunCol: { value: V([0.86, 0.69, 0.53]) }, uCam: { value: V([0, 0, 0]) }, uHaze: { value: V([0.77, 0.76, 0.8]) }, uHazeSun: { value: V([0.97, 0.82, 0.66]) },
       uFogD: { value: 0.00042 }, uMistD: { value: 0.02 }, uMistY: { value: -1.5 }, uMistH: { value: 4.0 }, uT: { value: 0 } };
 
     // 水路：右邊岩壁上的細瀑布沖下來，變成小溪彎彎地穿過草原，流進湖裡（最後一點在湖裡，接得上湖面）
@@ -1155,7 +1156,7 @@
     // 天空：清晨的漸層（地平線靠太陽那邊是粉橘色，往上是淡淡的藍灰）、太陽與光暈、被晨光染成粉色的雲
     skyMesh = new THREE.Mesh(keepG(new THREE.SphereGeometry(5000, 48, 24)), shader(
       `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-      `${ATM} ${NOISE} varying vec3 vD; void main(){ vec3 d = normalize(vD); float s = max(dot(d, uSun), 0.0), y = d.y;
+      `${ATM} ${NOISE} varying vec3 vD; void main(){ vec3 d = normalize(vD); float s = max(dot(d, uSunV), 0.0), y = d.y;
         vec3 hor = mix(vec3(0.80, 0.77, 0.80), vec3(0.98, 0.79, 0.62), pow(s, 2.5)); vec3 mid = mix(vec3(0.72, 0.74, 0.81), vec3(0.93, 0.80, 0.74), pow(s, 4.0));
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.16, y)); c = mix(c, vec3(0.45, 0.54, 0.68), smoothstep(0.14, 0.75, y)); if (y < 0.0) c = mix(hor, uHaze, smoothstep(0.0, -0.12, y));
         vec2 uv = d.xz / (y + 0.12) * 1.3; float cl = fbm(uv * 0.9 + vec2(uT * 0.004, 0.0)), cl2 = fbm(uv * 2.3 - 5.0);
@@ -1166,22 +1167,74 @@
         gl_FragColor = vec4(c, 1.0); }`, { opts: { side: THREE.BackSide, depthWrite: false } }));
     skyMesh.renderOrder = -10; skyMesh.frustumCulled = false; scene.add(skyMesh);
 
-    // 平原盡頭的山脈：三層（越遠越淡、越藍），最遠那一層有雪
-    for (const [R, peak, seed, snow] of [[2700, 300, 1, 0], [3300, 700, 2, 0], [4300, 1500, 3, 1]]) {
-      const SEG = 360, ROWS = 6, pos = [], ci = [], idx = [];
-      for (let s = 0; s <= SEG; s++) { const th = s / SEG * Math.PI * 2;
-        let ph = 0; { let a = 1, f = 1; for (let o = 0; o < 6; o++) { const nv = vnoise(Math.cos(th) * 2.2 * f + seed * 9, Math.sin(th) * 2.2 * f + seed * 5); ph += a * (o < 2 ? nv : 1 - Math.abs(nv * 2 - 1)); a *= 0.45; f *= 2.3; } ph /= 1.8; }
-        const top = 40 + peak * (0.3 + 1.1 * Math.pow(ph, 2.0));
-        for (let r = 0; r <= ROWS; r++) { const k = r / ROWS, y = -60 + (top + 60) * k, rr = R + (1 - k) * (top + 60) * 1.6; pos.push(Math.cos(th) * rr, y, Math.sin(th) * rr); ci.push(k, y, snow); }
-        if (s) for (let r = 0; r < ROWS; r++) { const a = (s - 1) * (ROWS + 1) + r, b = a + ROWS + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } }
-      const g = keepG(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('info', new THREE.Float32BufferAttribute(ci, 3)); g.setIndex(idx); g.computeVertexNormals();
-      scene.add(new THREE.Mesh(g, shader(`attribute vec3 info; varying vec3 vI; varying vec3 vW; varying vec3 vN; void main(){ vI = info; vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-        `${ATM} ${NOISE} varying vec3 vI; varying vec3 vW; varying vec3 vN; void main(){ vec3 n = normalize(vN); float ndl = max(dot(n, uSun), 0.0);
-          float th = atan(vW.z, vW.x); vec2 gp = vec2(th * 300.0 + vW.y * 0.05, vW.y * 0.22); float gully = fbm(gp * vec2(0.5, 1.0)) * 0.7 + vn(gp * vec2(2.0, 3.0)) * 0.3;
-          vec3 rock = mix(vec3(0.2, 0.28, 0.18), vec3(0.30, 0.33, 0.38), smoothstep(150.0, 450.0, vI.y)) * (0.55 + 0.75 * gully); float sn = vI.z * smoothstep(0.2, 0.32, gully * 0.4 + (vI.y - 380.0) / 1100.0);
-          vec3 a = mix(rock, vec3(0.93, 0.93, 0.96) * (0.8 + 0.25 * gully), sn); float side = 0.75 + 0.5 * (gully - 0.5); vec3 c = a * (0.5 + 0.25 * n.y) * side + a * uSunCol * smoothstep(0.0, 0.9, ndl) * (0.25 + 0.4 * gully);
-          gl_FragColor = vec4(atmos(c, vW), 1.0); }`, { opts: DERIV })));
-    }
+    // 平原盡頭的山脈：一層一層柔和的山。前面是長滿草和樹的圓圓山丘，中間是藍灰色的山，最後面是高一點的山，只有最高的頂上有一點雪；
+    // 山和山之間掛著雲帶。山的輪廓圓緩，不做尖刺和懸崖；太陽照到的那面帶一點暖、背光那面偏藍，越遠越淡（大河流出去的地方讓出一道河谷）
+    { const R0 = 2200, R1 = 7800, P = 1.4, NA = coarse ? 540 : 1080, NR = coarse ? 56 : 110;
+      const rTh = [Math.atan2(-1300, -1900), Math.atan2(900, 2000)];   // 大河流出去的兩個方向
+      const ang = (th, f, sd, o = 4) => fbm(Math.cos(th) * f + sd * 7.3, Math.sin(th) * f + sd * 3.1, o);   // 沿著一圈變化的雜訊（頭尾接得起來）
+      const LAY = [[2850, 380, 170, 320, 3.2, 1], [3950, 650, 460, 800, 2.6, 2], [5700, 1000, 820, 1550, 2.2, 3]];   // 每一層：離中心多遠、多寬、最低、最高、沿著一圈有幾座、種子
+      const mtnH = (x, z) => { const r = Math.hypot(x, z), th = Math.atan2(z, x);
+        let gap = 1; for (const t of rTh) gap *= 1 - 0.4 * Math.exp(-Math.pow(angDist(th, t), 2) / 0.06);   // 河谷：寬寬緩緩地低下去
+        let h = lerp(-125, -60, sstep(2200, 3000, r)), e = 0;
+        for (let l = 0; l < LAY.length; l++) { const [c, w, lo, hi, f, sd] = LAY[l], pk = ang(th, f, sd, 3), sh = (ang(th, f * 0.6, sd + 9, 3) - 0.5) * w * 0.9;   // 山脊線前後彎一彎
+          const top = lerp(lo, hi, sstep(0.22, 0.78, pk)) * (l < 2 ? gap : 1), d = Math.abs(r - c - sh) / w;
+          const v = -60 + (top + 60) * Math.exp(-Math.pow(d, 1.35) * 1.6) * (1 + 0.1 * (fbm(x * 0.0025 + l, z * 0.0025, 3) - 0.5));
+          e += Math.exp(v / 70); }
+        return Math.max(h, 70 * Math.log(e)) * (1 - sstep(7200, R1, r)) + h * sstep(7200, R1, r); };   // 幾層疊在一起，交界圓圓地接起來
+      const C = NR + 1, cnt = (NA + 1) * C, pos = new Float32Array(cnt * 3), H = new Float32Array(cnt), mi = new Float32Array(cnt * 2), idx = [];
+      const rOf = (i) => R0 + (R1 - R0) * Math.pow(i / NR, P);
+      for (let a = 0; a <= NA; a++) { const th = a / NA * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+        for (let i = 0; i <= NR; i++) { const r = rOf(i), k = a * C + i; H[k] = a === NA ? H[i] : mtnH(c * r, s * r); pos[k * 3] = c * r; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = s * r; }
+        if (a) for (let i = 0; i < NR; i++) { const k = (a - 1) * C + i; idx.push(k, k + C, k + 1, k + 1, k + C, k + C + 1); } }
+      for (let pass = 0; pass < 1; pass++) { const T = H.slice();   // 輕輕抹平比網格還細的起伏
+        for (let a = 0; a < NA; a++) for (let i = 1; i < NR; i++) { const k = a * C + i, l = ((a + NA - 1) % NA) * C + i, r = ((a + 1) % NA) * C + i;
+          H[k] = T[k] * 0.4 + (T[l] + T[r] + T[k - 1] + T[k + 1]) * 0.15; }
+        for (let i = 0; i <= NR; i++) H[NA * C + i] = H[i]; }
+      for (let k = 0; k < cnt; k++) pos[k * 3 + 1] = H[k];
+      const hLook = (x, z) => { const r = Math.hypot(x, z); if (r < R0 || r > R1) return null; let th = Math.atan2(z, x); if (th < 0) th += Math.PI * 2;
+        const fa = th / (Math.PI * 2) * NA, fi = Math.pow((r - R0) / (R1 - R0), 1 / P) * NR, a = Math.min(NA - 1, Math.floor(fa)), i = Math.min(NR - 1, Math.floor(fi)), u = fa - a, v = fi - i, k = a * C + i;
+        return lerp(lerp(H[k], H[k + 1], v), lerp(H[k + C], H[k + C + 1], v), u); };
+      const sd = U.uSun.value;
+      for (let a = 0; a <= NA; a++) for (let i = 0; i <= NR; i++) { const k = a * C + i, x = pos[k * 3], z = pos[k * 3 + 2], h = H[k];
+        let sh = 1; for (let t = 25, s = 0; s < 44 && sh > 0; s++, t *= 1.11) { const g = hLook(x + sd.x * t, z + sd.z * t); if (g === null) break; sh = Math.min(sh, clamp((h + 3 + sd.y * t - g) / (t * 0.045), 0, 1)); }   // 往太陽走，看有沒有山擋住（邊緣軟軟的）
+        const aa = a % NA, nb = (da, di) => H[((aa + da + NA) % NA) * C + clamp(i + di, 0, NR)];
+        const avg = (nb(-3, 0) + nb(3, 0) + nb(0, -3) + nb(0, 3) + nb(-2, -2) + nb(2, 2) + nb(-2, 2) + nb(2, -2)) / 8;
+        mi[k * 2] = sh; mi[k * 2 + 1] = clamp(0.8 + (h - avg) / 220, 0.4, 1.15); }   // 山谷裡暗一點、山脊亮一點
+      const g = keepG(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('mi', new THREE.BufferAttribute(mi, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const mtn = new THREE.Mesh(g, shader(`attribute vec2 mi; varying vec2 vM; varying vec3 vW; varying vec3 vN; void main(){ vM = mi; vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        `${ATM} ${NOISE} varying vec2 vM; varying vec3 vW; varying vec3 vN; void main(){
+          vec3 n = normalize(vN); vec2 bp = vW.xz * 0.006; float b0 = fbm(bp), bx = fbm(bp + vec2(0.05, 0.0)), bz = fbm(bp + vec2(0.0, 0.05));
+          n = normalize(n - vec3(bx - b0, 0.0, bz - b0) * 5.0);   // 坡面上淡淡的起伏
+          float y = vW.y, g = fbm(vW.xz * 0.004 + 3.0), g2 = fbm(vW.xz * 0.02);
+          vec3 green = mix(vec3(0.24, 0.32, 0.18), vec3(0.13, 0.2, 0.14), smoothstep(0.4, 0.65, g)) * (0.85 + 0.3 * g2);   // 草坡和一片片樹林
+          vec3 hill = mix(vec3(0.3, 0.33, 0.3), vec3(0.36, 0.38, 0.4), g2);   // 高一點的地方：灰綠色的草和岩
+          vec3 alb = mix(green, hill, smoothstep(380.0, 800.0, y + 150.0 * (g - 0.5)));
+          float snow = smoothstep(1180.0, 1300.0, y + 160.0 * (g2 - 0.5) + 100.0 * (n.y - 0.7));   // 只有最高的頂上有雪
+          alb = mix(alb, vec3(0.9, 0.91, 0.95), snow);
+          float ndl = max(dot(n, uSun), 0.0), sh = vM.x * (1.0 - 0.4 * cloudSh(vW));
+          vec3 amb = mix(vec3(0.3, 0.38, 0.58), vec3(0.5, 0.58, 0.74), n.y * 0.5 + 0.5) * vM.y;
+          vec3 c = alb * (mix(uSunCol, vec3(0.8), 0.3) * 1.6 * smoothstep(0.0, 0.8, ndl) * sh + amb * 0.7);
+          vec3 d = vW - uCam; float dist = length(d); vec3 dir = d / dist;
+          vec3 hz = mix(uHaze, uHazeSun, pow(max(dot(dir, uSunV), 0.0), 5.0));
+          float HH = 650.0, y0 = max(uCam.y + 92.0, 0.0), y1 = max(y + 92.0, 0.0), dh = y1 - y0, e0 = exp(-y0 / HH), e1 = exp(-y1 / HH);
+          float fm = abs(dh) > 1.0 ? HH * (e0 - e1) / dh : e0;   // 空氣越高越稀薄：山腳霧濛濛的，山頂清楚一點
+          gl_FragColor = vec4(mix(c, hz, 1.0 - exp(-dist * uFogD * 1.05 * fm)), 1.0); }`, { opts: DERIV }));
+      mtn.frustumCulled = false; scene.add(mtn); }
+    // 山間的雲帶：掛在前山和後山之間，一團一團、有斷有續，慢慢飄；朝太陽那邊透著暖光
+    for (const [R, y0, hh, sp, sd] of [[3350, 60, 300, 1, 1], [4750, 300, 380, -0.7, 2], [6400, 650, 400, 0.5, 3]]) {
+      const SEG = 360, pos = [], uv = [], idx = [];
+      for (let s = 0; s <= SEG; s++) { const th = s / SEG * Math.PI * 2; for (let r = 0; r <= 1; r++) { pos.push(Math.cos(th) * R, y0 + r * hh, Math.sin(th) * R); uv.push(s / SEG, r); }
+        if (s) { const a = (s - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+      const g = keepG(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      const m = new THREE.Mesh(g, shader(`varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        `${ATM} ${NOISE} varying vec2 vUv; varying vec3 vW; void main(){ float t = uT * 0.0004 * ${sp.toFixed(1)};
+          vec2 q = vec2(vUv.x * 110.0 + t * 110.0 + ${sd * 17}.0, vUv.y * 2.4); float n = fbm(q) * 0.7 + fbm(q * 2.6 + 5.0) * 0.3;
+          float band = smoothstep(0.35, 0.62, fbm(vec2(vUv.x * 18.0 + t * 18.0 + ${sd * 5}.0, 1.0 + ${sd}.0)));   // 有的地方有雲、有的地方沒有
+          float a = smoothstep(0.32 + 0.42 * vUv.y, 0.6 + 0.35 * vUv.y, n) * smoothstep(0.0, 0.3, vUv.y) * band;   // 上緣一團團鼓起來，下緣淡淡地融進山裡
+          vec3 v = normalize(vW - uCam); float sf = pow(max(dot(v, uSunV), 0.0), 3.0);
+          vec3 c = mix(vec3(0.8, 0.8, 0.85), vec3(1.0, 0.87, 0.76), sf) * mix(0.82, 1.02, vUv.y);
+          gl_FragColor = vec4(atmos(c, vW), a * 0.85); }`, { opts: { transparent: true, depthWrite: false, side: THREE.DoubleSide } }));
+      m.frustumCulled = false; m.renderOrder = 4; scene.add(m); }
 
     // 盆底的晨霧：幾片很淡、慢慢飄的霧，多在遠處和低處；走近時會淡掉，不會撞上一片硬邊
     for (const [x, z, w, d, y] of [[-10, -70, 90, 40, 2.5], [20, -40, 70, 35, 1.6], [-30, -20, 60, 30, 3.5], [35, 10, 50, 30, 1.2], [-300, -150, 700, 400, 6], [-400, 400, 800, 500, 8]]) {
@@ -1189,7 +1242,7 @@
       const m = new THREE.Mesh(g, shader(WP, `${ATM} ${NOISE} uniform vec2 uC; uniform vec2 uS; uniform sampler2D uHF; varying vec3 vW; void main(){ vec2 q = (vW.xz - uC) / uS; float edge = (1.0 - smoothstep(0.25, 0.5, abs(q.x))) * (1.0 - smoothstep(0.2, 0.5, abs(q.y)));
           float n = fbm(vW.xz * (0.03 * 90.0 / uS.x) + vec2(uT * 0.01, uT * 0.004)); vec3 vd = normalize(vW - uCam); vec2 hq = (vW.xz + ${L.toFixed(1)}) / ${(2 * L).toFixed(1)}; float inG = step(abs(hq.x - 0.5), 0.49) * step(abs(hq.y - 0.5), 0.49), above = vW.y - texture2D(uHF, (hq * ${(N - 1).toFixed(1)} + 0.5) / ${N.toFixed(1)}).r;
           float a = mix(1.0, smoothstep(0.0, 3.0, above), inG) * mix(1.0, smoothstep(0.02, 0.14, abs(vd.y)), step(300.0, uS.x)) * smoothstep(0.35, 0.8, n) * edge * 0.4 * smoothstep(4.0, 22.0, distance(vW, uCam));
-          vec3 v = normalize(vW - uCam); vec3 c = mix(uHaze, uHazeSun, pow(max(dot(v, uSun), 0.0), 3.0)) * 1.04; gl_FragColor = vec4(c, a); }`,
+          vec3 v = normalize(vW - uCam); vec3 c = mix(uHaze, uHazeSun, pow(max(dot(v, uSunV), 0.0), 3.0)) * 1.04; gl_FragColor = vec4(c, a); }`,
         { uniforms: { uC: { value: new THREE.Vector2(x, z) }, uS: { value: new THREE.Vector2(w, d) }, uHF: { value: hfTex } }, opts: { transparent: true, depthWrite: false } }));
       m.position.set(x, (Math.abs(x) < L && Math.abs(z) < L ? hAt(x, z) : plainH(x, z)) + y, z); m.renderOrder = 5; scene.add(m); }
 
