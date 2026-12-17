@@ -361,9 +361,9 @@ function renderWorks() {
       <div class="two">${WORK_TEXT.slice(1).map(field).join('')}</div>
       <label class="wf"><span>作品介紹（訪客拿起作品時顯示在下方）</span><textarea data-f="desc" maxlength="1600" rows="6" placeholder="寫下這件作品的故事、想表達的東西">${esc(v.desc || '')}</textarea></label>
       ${catalog.works[id].plate ? `<label class="wf"><span>獎杯名牌上的字（底座正面的黃銅小牌；英文字母之間會自動空一格，太長會自動縮小字；空白時是「OMO」）</span><input type="text" data-f="plate" maxlength="30" value="${esc(v.plate || '')}" placeholder="OMO"></label>` : ''}
-      ${catalog.works[id].qr ? `<div class="wf"><span>底座的 QR code（放在最下面方形台座的正面；訪客把作品拿起來時，可以用手機掃描。請上傳正方形、黑白清楚的 QR code 圖片，PNG 最好）</span>
+      ${catalog.works[id].qr ? `<div class="wf"><span>底座的 QR code（像貼紙一樣貼在底座的底部；訪客把作品拿起來、往上翻就看得到，可以用手機掃描。請上傳正方形、黑白清楚的 QR code 圖片，PNG 最好）</span>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img data-qr-img alt="目前的 QR code" src="${v.qr ? esc(viewURL(v.qr)) : ''}" ${v.qr ? '' : 'hidden'} style="width:96px;height:96px;image-rendering:pixelated;border:1px solid #d9cfc2;background:#fff;border-radius:4px">
-          <span class="note" data-qr-none ${v.qr ? 'hidden' : ''}>還沒有上傳，台座正面是空白的。</span>
+          <span class="note" data-qr-none ${v.qr ? 'hidden' : ''}>還沒有上傳，底部沒有貼。</span>
           <label class="btn small" style="cursor:pointer">上傳 QR code<input type="file" accept="image/png,image/jpeg,image/webp" data-qr-up hidden></label>
           <button type="button" class="btn small" data-qr-del ${v.qr ? '' : 'hidden'}>移除</button>
           <input type="hidden" data-f="qr" value="${esc(v.qr || '')}"></div></div>` : ''}

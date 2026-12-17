@@ -1558,7 +1558,7 @@ const WK={
   // 睡貓陶瓶: a round unglazed clay vase with a sleeping black-and-white cat curled on its shoulder (built in models/cat-vase/room.js, about 13.5 cm tall)
   catvase:{H:.11,HB:.36,z:.17,lift:.001,tilt:0,heldLight:.3,url:'models/cat-vase',lib:'CatVase'},
   // OMO: a trophy-like figure — a translucent body of soft pebbles, a warm light in its chest, a ring of floating dots (built in models/omo/room.js)
-  omo:{H:.25,HB:.46,z:.18,lift:.002,tilt:0,heldLight:.3,qr:true,plate:true,url:'models/omo',lib:'OmoTrophy'},   // qr: its base has a QR code panel; plate: the words on its brass name plate (both set in 後台「創作」)
+  omo:{H:.22,HB:.42,z:.18,lift:.002,tilt:0,heldLight:.3,qr:true,plate:true,url:'models/omo',lib:'OmoTrophy'},   // qr: a QR code sticker under its base (turn it over to see it); plate: the words on its brass name plate (both set in 後台「創作」)
   // a photo in a standing frame (built just above, PhotoFrame), leaning back a little on its strut
   spotlight:{H:.2,HB:.42,z:.15,lift:.002,tilt:.1,heldLight:.5,enter:'SpotlightSpace',url:'media/work-spotlight.jpg',lib:'PhotoFrame'},
   // 腦角獸: a plush on the ring sofa (not in the cabinet), leaning on the backrest beside the beige cushion, looking out into the room;

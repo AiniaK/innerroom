@@ -5,7 +5,7 @@
    用法：OmoTrophy.load() → Promise<{ root, meshes, height, width, tick(dt), setEnvMap(tex) }>；root 原點在整座雕像高度的正中央。 */
 (function () {
   'use strict';
-  const Y0 = 0.2975, BASE_UP = 0.05;   // Y0：整座（方形台座底 -0.37 到頭頂 0.965）高度的一半，把原點移到正中央；BASE_UP：底座往上移，OMO 只懸浮一點點
+  const Y0 = 0.3775, BASE_UP = 0.05;   // Y0：整座（底座底 -0.21 到頭頂 0.965）高度的一半，把原點移到正中央；BASE_UP：底座往上移，OMO 只懸浮一點點
 
   /* ---------- 身體：磨砂的半透明玻璃。中間深一點的藍紫、往邊緣變淡紫、最邊緣帶點粉；輪廓一道細細的亮邊（玻璃的厚度），
      亮邊內側一圈很淡的倒角光；表面有很細的磨砂顆粒；靠近胸口的光，表面和邊緣都被染成暖橘色 ---------- */
@@ -107,15 +107,13 @@
       put(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 72), gm, -0.119); }   // 頂面的霧面玻璃（被 OMO 的光微微照亮）
     { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.1605, 0.1605, 0.042, 48, 1, true, -0.42, 0.84), new THREE.MeshStandardMaterial({ map: plaqueTex('OMO'), roughness: 0.35, metalness: 0.7, side: THREE.FrontSide }));
       pl.position.y = -0.17; base.add(pl); meshes.push(pl); lit.push(pl.material); plateMat = pl.material; }   // 弧形貼在圓台正面（圓柱的 0 度就是正前方）
-    // 最下面一層方形台座（黑色烤漆、上緣金邊），正面放 QR code（後台「創作」上傳；沒有上傳就是乾淨的台座）
-    put(new THREE.BoxGeometry(0.44, 0.16, 0.36), lacq, -0.34);
-    [[0.448, 0.008, 0.008, 0, -0.262, 0.18], [0.448, 0.008, 0.008, 0, -0.262, -0.18], [0.008, 0.008, 0.368, 0.224, -0.262, 0], [0.008, 0.008, 0.368, -0.224, -0.262, 0]]
-      .forEach(([w, h, d, x, y, z]) => { const o = put(new THREE.BoxGeometry(w, h, d), gold, y); o.position.x = x; o.position.z = z; });
-    const qr = new THREE.Group(); qr.position.set(0, -0.34, 0.1805); qr.visible = false; base.add(qr);
+    // 底部像貼紙一樣貼著 QR code（後台「創作」上傳；沒有上傳就不貼）：拿起作品往上翻就看得到。白色圓角貼紙、留一圈白邊；從底下看是正的（不左右相反，手機才掃得到）
+    const qr = new THREE.Group(); qr.position.set(0, -0.2605, 0); qr.rotation.x = Math.PI / 2; qr.visible = false; base.add(qr);   // 圓台底面（朝下）
     const qrMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });   // 不受房間明暗影響，黑白分明、掃得到
-    { const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.128, 0.128), qrMat); plate.position.z = 0.0012; qr.add(plate); meshes.push(plate);
-      [[0.138, 0.005, 0, 0.0665], [0.138, 0.005, 0, -0.0665], [0.005, 0.138, 0.0665, 0], [0.005, 0.138, -0.0665, 0]].forEach(([w, h, x, y]) => {   // 金色細框
-        const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.004), gold); o.position.set(x, y, 0.001); qr.add(o); meshes.push(o); }); }
+    { const S = 0.12, R = 0.018, sh = new THREE.Shape(); sh.moveTo(-S + R, -S); sh.lineTo(S - R, -S); sh.quadraticCurveTo(S, -S, S, -S + R); sh.lineTo(S, S - R); sh.quadraticCurveTo(S, S, S - R, S);
+      sh.lineTo(-S + R, S); sh.quadraticCurveTo(-S, S, -S, S - R); sh.lineTo(-S, -S + R); sh.quadraticCurveTo(-S, -S, -S + R, -S);
+      const paper = new THREE.Mesh(new THREE.ShapeGeometry(sh, 6), new THREE.MeshBasicMaterial({ color: 0xf7f5f0, toneMapped: false })); paper.position.z = 0.0006; qr.add(paper); meshes.push(paper);   // 貼紙
+      const code = new THREE.Mesh(new THREE.PlaneGeometry(0.205, 0.205), qrMat); code.position.z = 0.0012; qr.add(code); meshes.push(code); }
     let qrPath = null, plateText = 'OMO';
     const setPlate = (text) => { text = (text || '').trim() || 'OMO'; if (text === plateText) return; plateText = text; drawPlaque(plateMat.map.image, text); plateMat.map.needsUpdate = true; };   // 名牌上的字：空白時是「OMO」
     const setQR = (path) => { if (path === qrPath) return; qrPath = path || null;
@@ -149,7 +147,7 @@
     let t = Math.random() * 10, spin = 0;
     const wp = new THREE.Vector3(), ws = new THREE.Vector3();
     const api = {
-      root, meshes, height: 1.335, width: 0.76, setQR, setPlate,
+      root, meshes, height: 1.175, width: 0.76, setQR, setPlate,
       setEnvMap(e) { lit.forEach((m) => { m.envMap = e; m.envMapIntensity = 0.9; m.needsUpdate = true; }); },
       tick(dt) { t += dt; spin += dt * 0.16;
         // 待機（照 OMO 日常動態的「待機」）：整體慢慢上下漂（約 4.5 秒一個來回）；每一塊各自錯開浮動——上下（幅度、快慢各不同）、一點點左右飄、約 1 度的擺轉
