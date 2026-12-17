@@ -1529,6 +1529,7 @@ const WORKS={
   wings:{title:'以碎為翼',year:'2013',medium:'複合媒材',size:'寬 40 公分',period:'大學時期',desc:'碎掉的鏡子，一片一片拼成一對翅膀，襯在深色的絨布上。',pod:BIGPOD,motion:false,hover:true},
   pills:{title:'羽毛膠囊',year:'',medium:'複合媒材',size:'',period:'大學時期',desc:'一個玻璃藥罐，裝著許多透明膠囊，每顆膠囊裡是一根小羽毛。吞下裝著羽毛的膠囊，就能獲得自由。',pod:3,motion:false,hover:true},
   catvase:{title:'睡貓陶瓶',year:'',medium:'陶',size:'',period:'',desc:'一只圓圓的素燒陶瓶，瓶肩上蜷著一隻睡著的黑白貓，瓶裡插著幾枝狗尾草。',pod:5,motion:false,hover:true},
+  omo:{title:'OMO',year:'',medium:'',size:'',period:'',desc:'一座像獎杯的小雕像。OMO 半透明的身體由幾塊圓潤的光組成，胸口亮著一團暖光，腰間一圈光點慢慢浮動。',pod:1,motion:false,hover:true},
   spotlight:{title:'聚光燈裝置',year:'',medium:'攝影',size:'',period:'',desc:'黑暗裡，一道光從上方落下，在地上照出一圈亮。',pod:7,motion:false,hover:true},
 };
 // a photo in a standing wooden frame (white mat, an easel strut at the back), for photos kept in the cabinet
@@ -1556,6 +1557,8 @@ const WK={
   pills:{H:.17,HB:.4,z:.19,lift:.002,tilt:0,heldLight:.3,url:'models/pill-jar',lib:'PillJar'},
   // 睡貓陶瓶: a round unglazed clay vase with a sleeping black-and-white cat curled on its shoulder (built in models/cat-vase/room.js, about 13.5 cm tall)
   catvase:{H:.11,HB:.36,z:.17,lift:.001,tilt:0,heldLight:.3,url:'models/cat-vase',lib:'CatVase'},
+  // OMO: a trophy-like figure — a translucent body of soft pebbles, a warm light in its chest, a ring of floating dots (built in models/omo/room.js)
+  omo:{H:.25,HB:.46,z:.18,lift:.002,tilt:0,heldLight:.3,qr:true,plate:true,url:'models/omo',lib:'OmoTrophy'},   // qr: its base has a QR code panel; plate: the words on its brass name plate (both set in 後台「創作」)
   // a photo in a standing frame (built just above, PhotoFrame), leaning back a little on its strut
   spotlight:{H:.2,HB:.42,z:.15,lift:.002,tilt:.1,heldLight:.5,enter:'SpotlightSpace',url:'media/work-spotlight.jpg',lib:'PhotoFrame'},
   // 腦角獸: a plush on the ring sofa (not in the cabinet), leaning on the backrest beside the beige cushion, looking out into the room;
@@ -1692,7 +1695,7 @@ function loadWork(id){const w=WK[id],lib=window[w.lib];if(!lib)return;
       g.meshes.forEach(m=>{m.userData.act=Bx.act;targets.push(m);if(INSP.on&&INSP.cur===Bx)m.layers.set(INSP.LAYER);});return;}   // in the box: clicking it in the room picks up the box
     if(w.fixed)g.meshes.forEach(m=>{m.userData.act=w.act;targets.push(m);});   // not in a pod: click the thing itself
     g.onChange=()=>{if(INSP.cur===w)inspCaption();};
-    w.obj=g;w.s=w.H?w.H/g.height:1;w.sBig=w.HB/g.height;if(g.setMotion)g.setMotion(w.swimOn);   // H 0: life size
+    w.obj=g;w.s=w.H?w.H/g.height:1;w.sBig=w.HB/g.height;if(g.setMotion)g.setMotion(w.swimOn);if(g.setQR)g.setQR(work(id).qr||null);if(g.setPlate)g.setPlate(work(id).plate||'');   // H 0: life size
     if(RLT.ids.includes(id))RLT.hook(w);
     g.root.position.copy(w.p);g.root.quaternion.copy(w.q);g.root.scale.setScalar(w.s);scene.add(g.root);
     setTimeout(()=>captureEnv(w),1500);
@@ -1703,7 +1706,7 @@ const pendingWorks=Object.keys(WK).filter(id=>window[WK[id].lib]&&!id.startsWith
 Object.keys(WK).filter(id=>id.startsWith('gacha_')).forEach(loadWork);   // the gashapon figures are there from the start, as rough shapes; the fine ones swap in when you come near (tickWorkLoads)
 function workZone(id){
   if(id==='brainhorn')return {after:2500};
-  if(id==='goldfish'||id==='wings'||id==='pills'||id==='catvase')return {seg:[[1.2,3.2],[4.5,3.2]],r:2,after:12000};   // the memory cabinet: its whole front, not its middle (it is 3.4 m wide, and you start not far from its end)
+  if(id==='goldfish'||id==='wings'||id==='pills'||id==='catvase'||id==='omo')return {seg:[[1.2,3.2],[4.5,3.2]],r:2,after:12000};   // the memory cabinet: its whole front, not its middle (it is 3.4 m wide, and you start not far from its end)
   if(id==='cap'||id.startsWith('shirt_'))return {p:[CAB.x,.4],r:4,after:18000};          // the low cupboard
   if(id.startsWith('kc_')||id==='stickers'||id.startsWith('gd_')||id.startsWith('gacha_'))return {p:KCBOX?[KCBOX.x,KCBOX.z]:null,r:2.6,after:8000};   // the keychain box and the folder on the hutch   // the keychain box on the desk
   return {after:0};}
@@ -1816,7 +1819,7 @@ function plushOf(m){   // the plush in the room's own clay look; its origin move
   const root=new THREE.Group();m.root.position.y=-.5;root.add(m.root);
   return {root,meshes,height:1,tick(){}};}
 function applyWorks(o){Object.keys(WOVR).forEach(k=>delete WOVR[k]);Object.assign(WOVR,(o&&o.items)||{});
-  Object.keys(WK).forEach(id=>{const w=WK[id];if(!WORKS[id])return;const v=work(id);w.act.label=v.title||WORKS[id].title;wPlace(id,v.pod);
+  Object.keys(WK).forEach(id=>{const w=WK[id];if(!WORKS[id])return;const v=work(id);w.act.label=v.title||WORKS[id].title;wPlace(id,v.pod);if(w.obj&&w.obj.setQR)w.obj.setQR(v.qr||null);if(w.obj&&w.obj.setPlate)w.obj.setPlate(v.plate||'');
     if(w.swim&&!w.swimSet)setSwim(w,v.motion===true,false);});   // the owner's default, until the visitor chooses
   if(INSP.on)inspCaption();}
 const INSP={ease:0,parent:null,pUser:null,pDist:.62,on:false,cur:null,dir:0,k:0,dist:.62,user:new THREE.Quaternion(),face:false,vx:0,vy:0,drag:null,pts:new Map(),pinch:0,LAYER:5,DIM:6};
@@ -4543,7 +4546,7 @@ window.__roomCatalog=()=>{const hover={};targets.forEach(m=>{const a=m.userData&
     ['flyer','課程傳單','覺察書寫小組','八週，每週一次。一起練習把心裡的話寫下來，讓寫字變成照顧自己的方式。'],['fire','初心之火（彈窗文字）','初心之火','這是房主的初心之火，一直燒著。'],
     ...DRINKS.map((d,i)=>['drink:'+i,'陽台飲料 '+(i+1),d.split('：')[0],d])];
   const exhibits={};Object.keys(EXHIBITS).forEach(id=>{const E=EXHIBITS[id],o=exObj[id];exhibits[id]={kind:E.kind,W:E.W,H:E.H,OW:o.OW,OH:o.OH,img:E.img,video:E.video||null,def:E.def};});
-  const works={};Object.keys(WORKS).forEach(id=>{works[id]={def:Object.assign({},WORKS[id]),big:!!WK[id].big};});
+  const works={};Object.keys(WORKS).forEach(id=>{works[id]={def:Object.assign({},WORKS[id]),big:!!WK[id].big,qr:!!WK[id].qr,plate:!!WK[id].plate};});
   return {texts,hover,exhibits,works,pods:PODS.length,bigPods:PODS.map((p,i)=>p.big?i:-1).filter(i=>i>=0),wall:{z0:-3.42,z1:3.42,h:3.06,zMin:EX_Z_MIN,zMax:EX_Z_MAX,hMin:.75,hMax:2.2},tv:{w:TV_W,h:TV_H,def:TV_DEF},fireDefault:50};};
 /* ---------- start ---------- */
 /* 觸控裝置的操作說明：在開場卡片後面那段小程式裡就換好了（第一次畫面就是對的，不會等主程式跑完才換、讓卡片重畫一次） */

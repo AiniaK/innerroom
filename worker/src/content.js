@@ -73,10 +73,12 @@ export function validateContent(c) {
     if (!KEY.test(id) || !isObj(w)) fail(400, 'invalid_content', 'works.items');
     const pod = num(w.pod, 0, 99, id + '.pod');
     if (pod !== undefined && !Number.isInteger(pod)) fail(400, 'invalid_content', id + '.pod');
+    // 作品底座上的 QR code（目前是 OMO 獎杯）：後台上傳的圖片
+    if (w.qr !== undefined && (!isMediaRef(w.qr) || !/\.(png|jpe?g|webp)$/i.test(w.qr))) fail(400, 'invalid_content', id + '.qr');
     works[id] = prune({
       title: str(w.title, 80, id + '.title'), year: str(w.year, 20, id + '.year'), medium: str(w.medium, 60, id + '.medium'),
       size: str(w.size, 60, id + '.size'), period: str(w.period, 40, id + '.period'), desc: str(w.desc, 1600, id + '.desc'),
-      pod, motion: bool(w.motion, id + '.motion'), hover: bool(w.hover, id + '.hover'),
+      pod, motion: bool(w.motion, id + '.motion'), hover: bool(w.hover, id + '.hover'), qr: w.qr, plate: str(w.plate, 30, id + '.plate'),   // plate：獎杯黃銅名牌上的字
     });
   }
   if (Object.keys(works).length > 100) fail(400, 'invalid_content', 'works.items');

@@ -227,8 +227,12 @@ await test('內容：創作分頁的作品設定會保存，未知欄位被去�
   assert.equal(gh.log.at(-1), '後台更新：創作');
   const w = JSON.parse(gh.files.get('content.json').text).works.items.goldfish;
   assert.deepEqual(w, { title: '金魚酒杯', year: '2012', medium: '玻璃、樹脂', desc: '大學時期的雕塑', pod: 3, motion: false, hover: true });
+  { const g3 = await call('GET', '/api/content', { token: owner });   // 底座的 QR code：接受上傳的圖片路徑
+    const r = await call('PUT', '/api/content', { token: owner, body: { content: { ...g3.data.content, works: { items: { omo: { qr: 'media/qr-omo-20261217.png', plate: 'OMO 年度夢友' } } } }, sha: g3.data.sha, sections: ['創作'] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const o = JSON.parse(gh.files.get('content.json').text).works.items.omo; assert.equal(o.qr, 'media/qr-omo-20261217.png'); assert.equal(o.plate, 'OMO 年度夢友'); }
   const g2 = await call('GET', '/api/content', { token: owner });
-  for (const bad of [{ pod: 1.5 }, { pod: -1 }, { motion: 'no' }, { title: 'x'.repeat(81) }]) {
+  for (const bad of [{ pod: 1.5 }, { pod: -1 }, { motion: 'no' }, { title: 'x'.repeat(81) }, { qr: 'https://evil.example/x.png' }, { qr: 'media/../index.html' }, { qr: 'media/qr.mp4' }, { plate: 'x'.repeat(31) }]) {
     const r = await call('PUT', '/api/content', { token: owner, body: { content: { ...g2.data.content, works: { items: { goldfish: bad } } }, sha: g2.data.sha, sections: ['創作'] } });
     assert.equal(r.status, 400, JSON.stringify(bad));
   }

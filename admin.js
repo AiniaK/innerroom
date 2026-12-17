@@ -360,11 +360,44 @@ function renderWorks() {
       ${field(WORK_TEXT[0])}
       <div class="two">${WORK_TEXT.slice(1).map(field).join('')}</div>
       <label class="wf"><span>作品介紹（訪客拿起作品時顯示在下方）</span><textarea data-f="desc" maxlength="1600" rows="6" placeholder="寫下這件作品的故事、想表達的東西">${esc(v.desc || '')}</textarea></label>
+      ${catalog.works[id].plate ? `<label class="wf"><span>獎杯名牌上的字（底座正面的黃銅小牌；英文字母之間會自動空一格，太長會自動縮小字；空白時是「OMO」）</span><input type="text" data-f="plate" maxlength="30" value="${esc(v.plate || '')}" placeholder="OMO"></label>` : ''}
+      ${catalog.works[id].qr ? `<div class="wf"><span>底座的 QR code（放在最下面方形台座的正面；訪客把作品拿起來時，可以用手機掃描。請上傳正方形、黑白清楚的 QR code 圖片，PNG 最好）</span>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img data-qr-img alt="目前的 QR code" src="${v.qr ? esc(viewURL(v.qr)) : ''}" ${v.qr ? '' : 'hidden'} style="width:96px;height:96px;image-rendering:pixelated;border:1px solid #d9cfc2;background:#fff;border-radius:4px">
+          <span class="note" data-qr-none ${v.qr ? 'hidden' : ''}>還沒有上傳，台座正面是空白的。</span>
+          <label class="btn small" style="cursor:pointer">上傳 QR code<input type="file" accept="image/png,image/jpeg,image/webp" data-qr-up hidden></label>
+          <button type="button" class="btn small" data-qr-del ${v.qr ? '' : 'hidden'}>移除</button>
+          <input type="hidden" data-f="qr" value="${esc(v.qr || '')}"></div></div>` : ''}
       <div class="opts"><label><input type="checkbox" data-f="motion" ${v.motion === true ? 'checked' : ''}> 預設讓作品動起來</label><label><input type="checkbox" data-f="hover" ${v.hover === false ? '' : 'checked'}> 游標移上去時顯示名稱</label>
         <label>放在記憶收藏櫃 <select data-f="pod" style="width:auto">${opts}</select></label></div></div></div>`;
   }).join('');
   $('#workList').addEventListener('input', markDirty);
   $('#workList').addEventListener('change', markDirty);
+  // 底座的 QR code：存成 PNG（JPG 會讓方塊邊緣變糊、不好掃），太大的縮到 1024 像素
+  const showQR = (r, path) => { const img = r.querySelector('[data-qr-img]'); r.querySelector('[data-f=qr]').value = path || '';
+    img.hidden = !path; img.src = path ? viewURL(path) : ''; r.querySelector('[data-qr-none]').hidden = !!path; r.querySelector('[data-qr-del]').hidden = !path; };
+  document.querySelectorAll('#workList [data-qr-up]').forEach(inp => inp.onchange = async e => {
+    const r = inp.closest('[data-work]'), file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const ui = uploadUIFor('#wkStat', '#wkProg');
+    let blob; try { ui.say('整理 QR code 中…'); blob = await imageToPng(URL.createObjectURL(file), 1024); } catch { ui.say('讀不到這張圖片，請換一張再試。', true); return; }
+    const path = newPath('qr', file, 'png');
+    try { await uploadMedia(blob, path, ui); } catch (er) { ui.progress(null); ui.say('上傳沒有成功：' + explain(er), true); return; }
+    showQR(r, path); markDirty(); refreshFiles();
+    ui.say('QR code 上傳好了，記得按「儲存並更新房間」。');
+  });
+  document.querySelectorAll('#workList [data-qr-del]').forEach(b => b.onclick = () => { showQR(b.closest('[data-work]'), null); markDirty(); });
+}
+function imageToPng(src, max) {   // QR code：保持黑白分明；比 max 大才縮小
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = k < 1; g.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(err('cover_failed')), 'image/png');
+    };
+    im.onerror = () => rej(err('cover_failed'));
+    im.src = src;
+  });
 }
 function collectWorks() {
   const out = {};
@@ -375,6 +408,8 @@ function collectWorks() {
     const pod = +f('pod').value; if (pod !== (d.pod || 0)) e.pod = pod;
     if (f('motion').checked !== (d.motion === true)) e.motion = f('motion').checked;
     if (!f('hover').checked) e.hover = false;
+    if (f('plate') && f('plate').value.trim()) e.plate = f('plate').value.trim();   // 獎杯名牌上的字
+    if (f('qr') && f('qr').value) e.qr = f('qr').value;   // 底座的 QR code
     if (Object.keys(e).length) out[id] = e;
   });
   return out;

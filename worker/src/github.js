@@ -7,7 +7,7 @@ export const MEDIA_MAX = 25 * MB;                            // 單檔上限（�
 export const MEDIA_BODY_MAX = Math.ceil(MEDIA_MAX / 3) * 4 + 256;   // 轉成 base64 JSON 後的上限
 
 // 經後台上傳的檔名：只允許英數字、「-」、「_」、「.」，副檔名限定
-export const UPLOAD_PATH = /^media\/(covers\/)?[a-z0-9][a-z0-9._-]{0,120}\.(mp4|webm|mp3|m4a|jpg)$/;
+export const UPLOAD_PATH = /^media\/(covers\/)?[a-z0-9][a-z0-9._-]{0,120}\.(mp4|webm|mp3|m4a|jpg|png)$/;   // png：作品底座的 QR code（存成 JPG 邊緣會糊）
 // content.json 裡可以引用的檔案：也接受用 GitHub 網頁上傳、檔名有中文或空白的檔案
 export function isMediaRef(p) {
   return typeof p === 'string' && p.length <= 300 && /^media\//.test(p) && !p.includes('..') && !p.includes('//')
@@ -114,6 +114,7 @@ export function refsInContent(c) {
   if (c && c.tv && c.tv.src) s.add(c.tv.src);
   ((c && c.music && c.music.tracks) || []).forEach(t => { if (t && t.src) s.add(t.src); if (t && t.cover) s.add(t.cover); });
   Object.values((c && c.exhibits && c.exhibits.items) || {}).forEach(e => { if (e && e.custom) { if (e.img) s.add(e.img); if (e.video) s.add(e.video); } });   // 後台新增的展品
+  Object.values((c && c.works && c.works.items) || {}).forEach(w => { if (w && w.qr) s.add(w.qr); });   // 作品底座的 QR code
   return s;
 }
 

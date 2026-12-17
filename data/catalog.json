@@ -615,9 +615,9 @@
   "bed": "雙人床",
   "eastwindow": "山景窗",
   "pothos": "窗台・黃金葛",
+  "plant": "窗台・繡球花",
   "blamp": "床頭燈",
   "curtain": "薄紗窗簾",
-  "plant": "窗台・繡球花",
   "water": "一杯水",
   "emptycab": "矮櫃",
   "cabdoor": "矮櫃的門",
@@ -651,7 +651,7 @@
   "guestbook": "留言筆記本",
   "memcab": "記憶收藏櫃",
   "pod": "收藏格・1",
-  "work": "輕症",
+  "work": "OMO",
   "moonlamp": "月球燈",
   "sidetable": "沙發邊桌",
   "tablet": "平板・音樂",
@@ -839,6 +839,24 @@
     "along": 0,
     "height": 1.5
    }
+  },
+  "ex-1124235003": {
+   "kind": "紀錄",
+   "W": 0.7,
+   "H": 0.392,
+   "OW": 0.77,
+   "OH": 0.462,
+   "img": "media/ex-20261124-234956.jpg",
+   "video": null,
+   "def": {
+    "kind": "紀錄",
+    "title": "草原",
+    "desc": "有天我在做內在療癒時，我來到這片草原，看見一匹蜷縮著身體的白狼，他半夢半醒，似乎不願意醒來，我很快感覺到那是我自己，我哭著問他為什麼不離開，他說他在等一個人回來，但我們心裡知道沒有人會回來，我們自顧自的堅定、自以為的犧牲，也只是在感動自己。\n\n我在那段療癒過程中不斷流淚，我和白狼說了許久的話，我們一起在這個美麗的草原散步，一起爬上稜線，我邀請他一起結伴踏出這塊土地去看看在這之外更大、有很多相遇和機會的世界。",
+    "hidden": false,
+    "mode": "hang",
+    "along": 0,
+    "height": 1.5
+   }
   }
  },
  "works": {
@@ -854,7 +872,9 @@
     "motion": false,
     "hover": true
    },
-   "big": false
+   "big": false,
+   "qr": false,
+   "plate": false
   },
   "wings": {
    "def": {
@@ -868,7 +888,9 @@
     "motion": false,
     "hover": true
    },
-   "big": true
+   "big": true,
+   "qr": false,
+   "plate": false
   },
   "pills": {
    "def": {
@@ -882,7 +904,9 @@
     "motion": false,
     "hover": true
    },
-   "big": false
+   "big": false,
+   "qr": false,
+   "plate": false
   },
   "catvase": {
    "def": {
@@ -896,7 +920,25 @@
     "motion": false,
     "hover": true
    },
-   "big": false
+   "big": false,
+   "qr": false,
+   "plate": false
+  },
+  "omo": {
+   "def": {
+    "title": "OMO",
+    "year": "",
+    "medium": "",
+    "size": "",
+    "period": "",
+    "desc": "一座像獎杯的小雕像。OMO 半透明的身體由幾塊圓潤的光組成，胸口亮著一團暖光，腰間一圈光點慢慢浮動。",
+    "pod": 1,
+    "motion": false,
+    "hover": true
+   },
+   "big": false,
+   "qr": true,
+   "plate": true
   },
   "spotlight": {
    "def": {
@@ -910,7 +952,9 @@
     "motion": false,
     "hover": true
    },
-   "big": false
+   "big": false,
+   "qr": false,
+   "plate": false
   }
  },
  "pods": 12,
