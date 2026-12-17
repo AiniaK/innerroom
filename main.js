@@ -376,7 +376,7 @@ function buildHutch(){   // (built after the clay materials exist) a clay hutch 
 
 /* ---------- bed (north-east), window sill ---------- */
 const bedAct={type:'bed',label:'雙人床'};
-const BZ=-2.4; // bed centre: the 200 cm-wide bed's long side sits against the north wall
+const BZ=-2.3; // bed centre: the 220 cm-wide bed's long side sits against the north wall (its north edge stays at z -3.4)
 /* ---------- clay-style bed, built from the owner's three-view reference ----------
    honey-wood headboard with big round top corners, thin rounded platform on four stubby legs,
    cream sheet at the head, a fat oatmeal duvet over the foot, two big pillows, a small one, a terracotta knit cushion */
@@ -534,9 +534,9 @@ function pillowGeo(w,h,d,seed){const g=new THREE.SphereGeometry(1,64,48),P=g.att
   for(let i=0;i<P.count;i++){const x=P.getX(i)/(w/2),y=P.getY(i)/(h/2);uv.setXY(i,x*.5+.5,y*.5+.5);
     const e=Math.min(1,Math.max(Math.abs(x),Math.abs(y))),k=1-.16*Math.pow(e,3)-.06*(1-y)*.5;col[i*3]=k;col[i*3+1]=k*.985;col[i*3+2]=k*.965;}
   g.setAttribute('color',new THREE.BufferAttribute(col,3));return g;}
-const BED_LEN=2.1,BED_W=2.0,X_HEAD=4.8,X_FOOT=X_HEAD-BED_LEN;   // bed runs along x, headboard at the east wall
+const BED_LEN=2.5,BED_W=2.2,X_HEAD=4.8,X_FOOT=X_HEAD-BED_LEN;   // bed runs along x, headboard at the east wall
 // four stubby round legs and a thin rounded platform
-for(const lx of[X_FOOT+.16,X_HEAD-.22])for(const lz of[-.8,.8])cAdd(new THREE.CapsuleGeometry(.055,.05,6,16),CL.wood,lx,.075,BZ+lz);
+for(const lx of[X_FOOT+.16,X_HEAD-.22])for(const lz of[-(BED_W/2-.2),BED_W/2-.2])cAdd(new THREE.CapsuleGeometry(.055,.05,6,16),CL.wood,lx,.075,BZ+lz);
 cAdd(planarUV(rbox(BED_LEN,.075,BED_W,.037),2),CL.wood,X_FOOT+BED_LEN/2,.155,BZ);
 const PLAT=.19;
 // headboard: thick slab, big round top corners, puffy bevelled edges
@@ -549,15 +549,15 @@ const PLAT=.19;
 // cream mattress/sheet: visible as the head third
 cAdd(planarUV(rbox(BED_LEN-.12,.27,BED_W-.06,.12),2),CL.sheet,X_FOOT+(BED_LEN-.12)/2+.02,PLAT+.135,BZ);
 // fat oatmeal duvet over the foot two-thirds, a little taller than the sheet, very rounded all round
-const DUV_X1=X_FOOT+1.3;
-cAdd(planarUV(rbox(1.42,.34,BED_W+.04,.17),2.2),CL.duvet,X_FOOT+.69,PLAT+.17,BZ);
+const DUV_L=1.42*BED_LEN/2.1,DUV_X1=X_FOOT+DUV_L-.12;   // the duvet keeps covering the foot two-thirds
+cAdd(planarUV(rbox(DUV_L,.34,BED_W+.04,.17),2.2),CL.duvet,X_FOOT+DUV_L/2-.02,PLAT+.17,BZ);
 // pillows: two big ones leaning on the headboard, a small one in front, the knit cushion tipped on the right
 const pillowPose=(geo,m,x,y,z,lean,yaw=0,roll=0)=>{const g=new THREE.Group();g.rotation.order='YXZ';g.rotation.set(-lean,-Math.PI/2+yaw,roll);g.position.set(x,y,z);scene.add(g);cAdd(geo,m,0,0,0,{parent:g});return g;};
 const MT_TOP=PLAT+.27;
-pillowPose(pillowGeo(.8,.5,.3,71),CL.pillow,X_HEAD-.33,MT_TOP+.2,BZ-.47,.38,.03,.02);
-pillowPose(pillowGeo(.8,.5,.3,72),CL.pillow,X_HEAD-.33,MT_TOP+.2,BZ+.47,.38,-.04,-.02);
+pillowPose(pillowGeo(.8,.5,.3,71),CL.pillow,X_HEAD-.33,MT_TOP+.2,BZ-.52,.38,.03,.02);
+pillowPose(pillowGeo(.8,.5,.3,72),CL.pillow,X_HEAD-.33,MT_TOP+.2,BZ+.52,.38,-.04,-.02);
 pillowPose(pillowGeo(.6,.32,.22,74),CL.pillow,X_HEAD-.6,MT_TOP+.13,BZ-.08,.62,.02,0);
-pillowPose(pillowGeo(.42,.42,.16,73),CL.knit,X_HEAD-.55,MT_TOP+.14,BZ+.42,.7,-.5,.35);
+pillowPose(pillowGeo(.42,.42,.16,73),CL.knit,X_HEAD-.55,MT_TOP+.14,BZ+.47,.7,-.5,.35);
 clayParts.forEach(m=>{m.userData.noInk=true;m.castShadow=m.receiveShadow=true;});
 // mountain window on the north wall: the opening is cut into the wall; the sill is the wall's own thickness
 const ewAct={type:'eastwindow',label:'山景窗'};
@@ -709,10 +709,15 @@ let flOn=0;const flC=new THREE.Color();
 function fairyTick(now,want){flOn=lerp(flOn,want?1:0,.06);flU.uOn.value=flOn;flU.uTime.value=now/1000;
   FL.forEach((b,i)=>{const tw=.82+.18*Math.sin(now/1000*b.sp+b.ph);flC.setRGB(lerp(.5,2.2*tw,flOn),lerp(.45,1.75*tw,flOn),lerp(.38,1.05*tw,flOn));flBulbs.setColorAt(i,flC);});
   flBulbs.instanceColor.needsUpdate=true;}
-// sill: water glass (the flower pot is built with the pothos above)
-const waterG=group(4.08,SILL_Y,-3.52,0,{type:'water',label:'一杯水'});
-add(new THREE.CylinderGeometry(.034,.03,.11,24,1,true),M.cupGlass,0,.055,0,waterG,{cast:false,act:waterG.userData.act});
-add(new THREE.CylinderGeometry(.031,.028,.075,24),mat(0xDDEBEF,.05,{transparent:true,opacity:.35}),0,.04,0,waterG,{cast:false,act:waterG.userData.act});
+// sill: a little standing photo frame with the owner's picture (where the water glass used to be), leaning back on its easel leg, turned a little toward the room
+{const act={type:'sillphoto',label:'窗台・相框'},G=group(4.1,SILL_Y,-3.52,-.35,act);
+ const PW=.11,PH=PW*1672/941,F=.013,D=.012,W=PW+2*F,H=PH+2*F,tilt=.16;   // the picture 11 cm wide (its own portrait shape), a 1.3 cm honey-wood frame
+ const fr=new THREE.Group();fr.rotation.x=-tilt;G.add(fr);   // leans back from its bottom edge
+ add(planarUV(rbox(W,H,D,.0045,4),6),CL.wood,0,H/2,0,fr,{act});
+ const tex=new THREE.TextureLoader().load('assets/sill-photo.jpg');tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+ add(new THREE.PlaneGeometry(PW,PH),new THREE.MeshLambertMaterial({map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.3}),0,H/2,D/2+.0008,fr,{cast:false,act});
+ const hy=H*.62,ty=hy*Math.cos(tilt),tz=-hy*Math.sin(tilt)-D/2,fz=-.075,L=Math.hypot(ty,tz-fz);   // easel leg: from the back of the frame down to the sill behind it
+ add(new THREE.BoxGeometry(.022,L,.005),CL.wood,0,ty/2,(tz+fz)/2,G,{rx:Math.atan2(tz-fz,ty),act});}
 
 /* ---------- east low cabinet (empty for now) + oval table with fire ---------- */
 const ecAct={type:'emptycab',label:'矮櫃'};
@@ -3226,7 +3231,7 @@ const TEXT={
   plant:['窗台・繡球花','一朵粉藍色的繡球花，圓圓地開著。土是濕的，今天有人澆過水了。'],
   pothos:['窗台・黃金葛','垂下來的藤蔓快要碰到床了。它好像也想靠近一點看山。'],
   succulent:['窗台・多肉','一小株胖胖的多肉，不太需要照顧，只要有光就好。'],
-  water:['一杯水','一杯放在窗台上的水，被天光照得很透明。'],
+  sillphoto:['窗台・相框','一張照片，用小小的木框裝著，立在窗台上，望著房間。'],
   curtain:['薄紗窗簾','白色的薄紗輕輕往兩邊收著，上面掛著一串串小燈珠。天黑以後燈珠會亮起來，像停在窗邊的星星。'],
   eastwindow:['山景窗','這扇窗只看得見山。起霧的時候，山會一層一層淡掉；靠近一點，可以聽見蟲鳴和鳥叫。往陽台那邊看，則是一整片海。'],
   dog1:['趴著睡的狗狗','下巴靠在前腳上，蓬蓬的尾巴尖是白的。睡得很沉。'],
@@ -3998,7 +4003,7 @@ const fwd=new THREE.Vector3(),right=new THREE.Vector3();
 const bob={amt:0,phase:0};const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let stepSide=0;
 // the bed: walking into it you climb on and crawl over the mattress
-const BED={x1:X_FOOT+.02,x2:X_HEAD-.03,z1:BZ-.98,z2:BZ+.98};
+const BED={x1:X_FOOT+.02,x2:X_HEAD-.03,z1:BZ-BED_W/2+.02,z2:BZ+BED_W/2-.02};
 const onBedAt=(x,z)=>x>BED.x1&&x<BED.x2&&z>BED.z1&&z<BED.z2;
 let crawl=0,wasOnBed=false,crouch=0,touchCrouch=false;
 // sitting on a balcony chair: the view glides into the seat at sitting eye height, facing the way the chair faces; any step stands you up
