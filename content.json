@@ -548,6 +548,12 @@
         "year": "2025",
         "desc": "這件陶藝作品送給我的一位好友。\n送出之前還跑去河堤收集好幾支狗尾草、兔尾草放進陶瓶。"
       },
+      "omo": {
+        "title": "Owhere",
+        "year": "2026",
+        "medium": "APP",
+        "desc": "和夥伴一起開發的夢境影音APP！\nhttps://owhere.app/zh-TW\nFrom nowhere to anywhere.\n無處為始，無界為終。"
+      },
       "spotlight": {
         "title": "無法呼吸之後",
         "year": "2016",
@@ -588,9 +594,9 @@
       }
     ]
   },
-  "savedAt": 1797095422126,
+  "savedAt": 1797480494007,
   "journalSnap": {
-    "at": 1797095422446,
+    "at": 1797480494553,
     "dream": [
       {
         "id": "4184acf6-5651-80f1-b5b2-eac095f5ca49",
