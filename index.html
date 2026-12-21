@@ -64,6 +64,8 @@ body.inspace #cross,body.inspace #sky,body.inspace #paper,body.inspace #vignette
 #insp .cap .tip{font-size:11.5px;letter-spacing:.08em;opacity:.8;margin-top:8px}
 #insp .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center}
 #insp .btn{background:rgba(251,246,236,.9)}
+#inspLamb{text-decoration:none;align-content:center;box-sizing:border-box}
+#inspLamb:not([hidden]),#inspLamb:not([hidden])~.btn{min-height:44px;padding-inline:12px}
 @media (prefers-reduced-motion:reduce){#insp{transition:none}}
 #toast span{display:inline-block;background:rgba(251,246,236,.92);border:1px solid var(--line);border-radius:12px;padding:9px 14px;font-size:13.5px;line-height:1.6}
 /* overlays */
@@ -319,7 +321,7 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
 <div id="topNote" role="status" aria-live="polite"></div>
 <div id="insp" hidden role="dialog" aria-modal="true" aria-labelledby="inspT">
   <div class="cap"><h2 id="inspT"></h2><div class="meta" id="inspM"></div><p id="inspB"></p><div class="pager" id="inspPager" hidden><button type="button" id="inspPrev" aria-label="上一張">‹</button><span id="inspPageN"></span><button type="button" id="inspNext" aria-label="下一張">›</button></div><div class="tip" id="inspTip"></div></div>
-  <div class="row"><button class="btn" type="button" id="inspSwim" aria-pressed="false">讓牠游動</button><button class="btn" type="button" id="inspTake" hidden>服用</button><button class="btn" type="button" id="inspPut" hidden>放回去</button><button class="btn" type="button" id="inspEnter" hidden>進入作品</button><button class="btn" type="button" id="inspFace">轉回正面</button><button class="btn" type="button" id="inspBack">放回去</button></div>
+  <div class="row"><a class="btn" id="inspLamb" href="https://2027lamb.byainia.com/" target="_blank" rel="noopener noreferrer" aria-label="前往小羊網站（另開新分頁）" hidden>前往小羊網站</a><button class="btn" type="button" id="inspSwim" aria-pressed="false">讓牠游動</button><button class="btn" type="button" id="inspTake" hidden>服用</button><button class="btn" type="button" id="inspPut" hidden>放回去</button><button class="btn" type="button" id="inspEnter" hidden>進入作品</button><button class="btn" type="button" id="inspFace">轉回正面</button><button class="btn" type="button" id="inspBack">放回去</button></div>
 </div>
 <div id="joy" hidden><i></i></div>
 <button class="chip" id="spaceExit" type="button" hidden style="position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:31">離開作品</button>
@@ -354,6 +356,7 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
 <script defer src="models/goldfish-glass/room.js?v=2026-11-18q"></script>
 <script defer src="models/mirror-wings/room.js?v=2026-11-18s"></script>
 <script defer src="models/brainhorn/room.js?v=2026-11-18q"></script>
+<script defer src="models/blossom-lamb/room.js?v=3"></script>
 <script defer src="models/keychains/room.js?v=2026-11-18w"></script>
 <script defer src="models/shirts/room.js?v=2026-11-18w"></script>
 <script defer src="models/pill-jar/room.js?v=2026-11-18q"></script>
@@ -362,7 +365,7 @@ form.gb .gb-whisper input,.gb-whisper input{width:auto;margin:0;padding:0;flex:n
 <script defer src="models/gashapon/room.js?v=2026-11-25m"></script>
 <script defer src="models/folder/room.js?v=2026-11-28a"></script>
 <script defer src="models/caps/room.js?v=2026-11-18w"></script>
-<script defer src="main.js?v=2026-12-17i"></script>   <!-- 主程式：放在自己的檔案裡，瀏覽器可以一邊下載一邊在背景解讀，也能快取；跟上面那些 defer 的腳本按順序執行 -->
+<script defer src="main.js?v=2026-12-21b"></script>   <!-- 主程式：放在自己的檔案裡，瀏覽器可以一邊下載一邊在背景解讀，也能快取；跟上面那些 defer 的腳本按順序執行 -->
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "514c29aed66a45b5b1ec36e5982ea0fe"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

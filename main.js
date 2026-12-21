@@ -1530,6 +1530,7 @@ const PODS=[];
 const BIGPOD=PODS.findIndex(p=>p.big);
 // defaults here; the owner's edits arrive in content.json under works.items
 const WORKS={
+  lamb:{title:"花開小羊",year:"",medium:"互動網頁",size:"",period:"",desc:"小羊把春天藏在羊毛裡，背上開了花，還結了幾顆橘子。",pod:2,motion:false,hover:true},
   goldfish:{title:'金魚酒杯',year:'',medium:'',size:'',period:'大學時期',desc:'倒放的高腳杯裡裝著半杯淡金色的水。一條紅色的金魚貼著水面停著，一片鰭伸出了水面。',pod:0,motion:false,hover:true},
   wings:{title:'以碎為翼',year:'2013',medium:'複合媒材',size:'寬 40 公分',period:'大學時期',desc:'碎掉的鏡子，一片一片拼成一對翅膀，襯在深色的絨布上。',pod:BIGPOD,motion:false,hover:true},
   pills:{title:'羽毛膠囊',year:'',medium:'複合媒材',size:'',period:'大學時期',desc:'一個玻璃藥罐，裝著許多透明膠囊，每顆膠囊裡是一根小羽毛。吞下裝著羽毛的膠囊，就能獲得自由。',pod:3,motion:false,hover:true},
@@ -1557,6 +1558,7 @@ const work=id=>Object.assign({},WORKS[id],WOVR[id]||{});
 // pod floor, tilt back (radians), big: needs the tall pod; swim: has a 讓牠游動 switch; ownEnv: its mirrors reflect its own neutral studio, not the room;
 // heldLight: how strongly the hand-held light (below) lights it while you hold it (the goldfish has none, so it keeps the room's colours)
 const WK={
+  lamb:{H:.195,HB:.28,z:.15,lift:.002,tilt:0,url:"models/blossom-lamb/lamb.bin",lib:"BlossomLamb"},
   goldfish:{H:.18,HB:.5,z:.19,lift:.003,tilt:0,swim:true,url:'models/goldfish-glass/goldfish_glass.glb?v=2026-11-18q',lib:'GoldfishGlass'},
   // 羽毛膠囊: a glass pill jar full of clear capsules, a little feather in each (built in models/pill-jar/room.js, life size 8.6 cm, shown a bit larger)
   pills:{H:.17,HB:.4,z:.19,lift:.002,tilt:0,heldLight:.3,url:'models/pill-jar',lib:'PillJar'},
@@ -1711,7 +1713,7 @@ const pendingWorks=Object.keys(WK).filter(id=>window[WK[id].lib]&&!id.startsWith
 Object.keys(WK).filter(id=>id.startsWith('gacha_')).forEach(loadWork);   // the gashapon figures are there from the start, as rough shapes; the fine ones swap in when you come near (tickWorkLoads)
 function workZone(id){
   if(id==='brainhorn')return {after:2500};
-  if(id==='goldfish'||id==='wings'||id==='pills'||id==='catvase'||id==='omo')return {seg:[[1.2,3.2],[4.5,3.2]],r:2,after:12000};   // the memory cabinet: its whole front, not its middle (it is 3.4 m wide, and you start not far from its end)
+  if(id==='lamb'||id==='goldfish'||id==='wings'||id==='pills'||id==='catvase'||id==='omo')return {seg:[[1.2,3.2],[4.5,3.2]],r:2,after:12000};   // the memory cabinet: its whole front, not its middle (it is 3.4 m wide, and you start not far from its end)
   if(id==='cap'||id.startsWith('shirt_'))return {p:[CAB.x,.4],r:4,after:18000};          // the low cupboard
   if(id.startsWith('kc_')||id==='stickers'||id.startsWith('gd_')||id.startsWith('gacha_'))return {p:KCBOX?[KCBOX.x,KCBOX.z]:null,r:2.6,after:8000};   // the keychain box and the folder on the hutch   // the keychain box on the desk
   return {after:0};}
@@ -1866,6 +1868,7 @@ const pillTip=()=>isTouch?'點蓋子打開・拖曳翻轉':'點蓋子打開・�
 function setSwim(w,on,byVisitor){w.swimOn=!!on;if(byVisitor)w.swimSet=true;if(w.obj&&w.obj.setMotion)w.obj.setMotion(w.swimOn);
   if(INSP.cur===w){const b=$('#inspSwim');b.textContent=w.swimOn?'停下來':'讓牠游動';b.setAttribute('aria-pressed',w.swimOn);}}
 function inspCaption(){   // name, then year · medium · size · period, then the owner's words about the work
+  $('#inspLamb').hidden=INSP.cur!==WK.lamb;
   const o=INSP.cur.obj;
   if(INSP.cur===WK.photobox&&o&&o.cards.length){const c=o.current();   // the photos in your hands: the top one's title and words (from Notion), and which one of how many
     $('#inspPager').hidden=c.n<2;$('#inspPageN').textContent=c.i+' / '+c.n;
@@ -1893,7 +1896,7 @@ function inspClose(){if(!INSP.on||INSP.dir<0)return;
   if(INSP.cur.obj&&INSP.cur.obj.back&&INSP.cur.obj.back())return;   // a drawn-out sticker goes back into the fan first
   INSP.dir=-1;INSP.drag=null;INSP.pts.clear();$('#insp').classList.remove('on','grab');}
 {const el=$('#insp');
- el.addEventListener('pointerdown',e=>{if(e.target.closest('button')||INSP.dir<0)return;el.setPointerCapture(e.pointerId);INSP.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('button,a')||INSP.dir<0)return;el.setPointerCapture(e.pointerId);INSP.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
    if(INSP.pts.size===1){INSP.drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,t:performance.now()};INSP.vx=INSP.vy=0;INSP.face=false;el.classList.add('grab');
      const o=INSP.cur.obj;if(!INSP.parent&&o&&o.dragStart&&o.dragStart(new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),camera,INSP.LAYER))INSP.drag.item=true;}   // pressed on a work in the open folder: dragging moves that work, not the folder
    else{INSP.drag=null;const [a,b]=[...INSP.pts.values()];INSP.pinch=Math.hypot(a.x-b.x,a.y-b.y);}});

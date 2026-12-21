@@ -860,6 +860,22 @@
   }
  },
  "works": {
+  "lamb": {
+   "def": {
+    "title": "花開小羊",
+    "year": "",
+    "medium": "互動網頁",
+    "size": "",
+    "period": "",
+    "desc": "小羊把春天藏在羊毛裡，背上開了花，還結了幾顆橘子。",
+    "pod": 2,
+    "motion": false,
+    "hover": true
+   },
+   "big": false,
+   "qr": false,
+   "plate": false
+  },
   "goldfish": {
    "def": {
     "title": "金魚酒杯",
