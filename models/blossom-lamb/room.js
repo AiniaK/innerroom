@@ -143,11 +143,34 @@ async function load(url){
     map:brushes(),transparent:true,depthWrite:false,color:0xfffefe
   })
   cotton.onBeforeCompile=shader=>{
+    // Shadow once per brush, at its centre, in the vertex shader. The room's
+    // 17-tap sun shadow on every overlapping fibre pixel cost ~4 ms a frame.
     shader.vertexShader=`
       attribute vec4 brush,pigment;
       attribute float tile;
       varying vec4 tint;
+      varying float vShade;
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+        float lambDepth(vec2 uv,float z){
+          vec4 v=texture2D(directionalShadowMap[0],uv);
+          return step(z,dot(v,(255./256.)/vec4(256.*256.*256.,256.*256.,256.,1.)));
+        }
+      #endif
     `+shader.vertexShader
+      .replace('#include <shadowmap_vertex>',`
+        #include <shadowmap_vertex>
+        vShade=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          vec4 sc=directionalShadowMatrix[0]*(modelMatrix*vec4(brush.xyz,1.)+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.));
+          sc.xyz/=sc.w;sc.z+=directionalLightShadows[0].shadowBias;
+          if(sc.x>=0.&&sc.x<=1.&&sc.y>=0.&&sc.y<=1.&&sc.z<=1.){
+            vec2 d=directionalLightShadows[0].shadowRadius/directionalLightShadows[0].shadowMapSize;
+            vShade=(lambDepth(sc.xy,sc.z)*2.+lambDepth(sc.xy+vec2(d.x,0.),sc.z)+lambDepth(sc.xy-vec2(d.x,0.),sc.z)
+              +lambDepth(sc.xy+vec2(0.,d.y),sc.z)+lambDepth(sc.xy-vec2(0.,d.y),sc.z))/6.;
+          }
+        #endif
+      `)
       .replace('#include <uv_vertex>',`
         #include <uv_vertex>
         vMapUv=(vec2(tile*102.+3.,16.)+uv*96.)/vec2(512.,128.);
@@ -163,8 +186,9 @@ async function load(url){
         vec3 offset=vec3(position.xy*brush.w,lift);
         vec3 transformed=brush.xyz+offset*mat3(modelViewMatrix)/length(modelViewMatrix[0].xyz);
       `)
-    shader.fragmentShader='varying vec4 tint;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='varying vec4 tint;\nvarying float vShade;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>', '#include <map_fragment>\n diffuseColor*=tint;')
+      .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#define getShadow(m,s,b,r,c) vShade')
   }
   const fleece=new T.Mesh(wool,cotton)
   fleece.receiveShadow=true

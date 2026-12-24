@@ -139,7 +139,7 @@
     // 幾片細長的葉子，從瓶口斜斜地伸出來
     for (const [ang, len] of [[-1.2, 0.07], [0.9, 0.06], [2.3, 0.05]]) {
       const g = new THREE.PlaneGeometry(0.0045, len, 1, 10), p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / len + 0.5, w = Math.sin(Math.PI * Math.min(1, y * 1.05)) ** 0.7; p.setX(i, p.getX(i) * w); p.setZ(i, -0.02 * y * y); p.setY(i, y * len); }
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / len + 0.5, w = Math.max(0, Math.sin(Math.PI * Math.min(1, y * 1.05))) ** 0.7; p.setX(i, p.getX(i) * w); p.setZ(i, -0.02 * y * y); p.setY(i, y * len); }
       g.computeVertexNormals(); const m = new THREE.Mesh(g, leafMat); m.position.set(nx + Math.cos(ang) * 0.006, mouthY - 0.004, nz + Math.sin(ang) * 0.006); m.rotation.set(0, -ang + Math.PI / 2, 0); m.rotateX(0.5); out.push(m); }
     out.forEach((o) => { if (o.isMesh && o.material !== plumeMat) o.castShadow = true; root.add(o); }); return out;   // 絨毛的帶子也交回去：拿起來看時才會一起換到檢視的圖層
   }

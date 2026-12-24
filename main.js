@@ -714,7 +714,7 @@ function fairyTick(now,want){flOn=lerp(flOn,want?1:0,.06);flU.uOn.value=flOn;flU
  const PW=.11,PH=PW*1672/941,F=.013,D=.012,W=PW+2*F,H=PH+2*F,tilt=.16;   // the picture 11 cm wide (its own portrait shape), a 1.3 cm honey-wood frame
  const fr=new THREE.Group();fr.rotation.x=-tilt;G.add(fr);   // leans back from its bottom edge
  add(planarUV(rbox(W,H,D,.0045,4),6),CL.wood,0,H/2,0,fr,{act});
- const tex=new THREE.TextureLoader().load('assets/sill-photo.jpg');tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+ const tex=new THREE.TextureLoader().load('assets/sill-photo.jpg?v=2026-12-24a');tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  add(new THREE.PlaneGeometry(PW,PH),new THREE.MeshLambertMaterial({map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.3}),0,H/2,D/2+.0008,fr,{cast:false,act});
  const hy=H*.62,ty=hy*Math.cos(tilt),tz=-hy*Math.sin(tilt)-D/2,fz=-.075,L=Math.hypot(ty,tz-fz);   // easel leg: from the back of the frame down to the sill behind it
  add(new THREE.BoxGeometry(.022,L,.005),CL.wood,0,ty/2,(tz+fz)/2,G,{rx:Math.atan2(tz-fz,ty),act});}
@@ -4340,11 +4340,11 @@ function spaceFrame(dt){const SP=window[spaceKey];
   SP.render(renderer,camera,pose,inp);
   {const a=SP.pick&&!spaceBusy&&!modalOpen?(locked?pick(center):(!isTouch?pick(mouse):null)):null;hovered=a;const el=$('#hover');   // a work's space can have things to touch (e.g. the drawer in 「自由」)
    if(!a)el.hidden=true;else{el.hidden=false;el.querySelector('.n').textContent=a.label;const he=el.querySelector('.h');he.textContent=a.hint||'';he.hidden=!a.hint;}}}
-/* ---------- 作品的圖片分級（手機與內建顯示卡）：放在櫃子、盒子裡的作品，遠遠看只用小圖；拿起來才換成清楚的大圖，放下就把大圖還回去 ----------
+/* ---------- 作品的圖片分級（所有裝置）：放在櫃子、盒子裡的作品，遠遠看只用小圖；拿起來才換成清楚的大圖，放下就把大圖還回去 ----------
    the T-shirts, the photos, the graphic works and the cap alone held ~400 MB of pictures on a phone, which is what made Safari reload the page.
    Each picture keeps its original (an <img> the browser can let go of, or the canvas its maker drew on); what goes to the graphics card
    is a copy at the size it is needed: 256 px on the shelf, 512 px for a pile in your hands, 1024 px for the one thing you are looking at. */
-const TLOD=LOW?{small:MOBILE?256:512,mid:MOBILE?512:1024,full:Math.min(TEXMAX,1024*(MOBILE?1:1.5))}:null;
+const TLOD={small:MOBILE?256:LOW?512:768,mid:MOBILE?512:1024,full:LOW?Math.min(TEXMAX,1024*(MOBILE?1:1.5)):TEXMAX};   // computers with their own graphics card too (they held ~600 MB of work pictures at full size): a little sharper on the shelf, full size in your hands
 const _texNU=Object.getOwnPropertyDescriptor(THREE.Texture.prototype,'needsUpdate').set;let _lodIn=false;
 function lodReg(t){const u=t.userData;if(u.lod)return true;if(u.noLod||t.isVideoTexture||t.isDataTexture||t.isCompressedTexture||t.isRenderTargetTexture||t.isCubeTexture)return false;
   const im=t.image;if(!im||!(im.width>0)||!(im instanceof HTMLImageElement||im instanceof HTMLCanvasElement||(window.ImageBitmap&&im instanceof ImageBitmap)))return false;
@@ -4379,7 +4379,7 @@ function lodTick(now){if(!TLOD||now-lodT<500)return;lodT=now;
     const n=[...set].filter(t=>lodReg(t)).length,lv=n<=6?TLOD.full:TLOD.mid;set.forEach(t=>want.set(t,lv));
     if(cur===WK.photobox&&pb.cards)pb.cards.forEach(c=>{if(c.order<2)c.g.root.traverse(o=>texOf(o,t=>want.set(t,TLOD.full)));});}   // the photo on top (and the next one) sharp
   for(const [t,max] of want)if(lodReg(t))lodSet(t,max);}
-/* ---------- 合併不會動的家具（輕量模式）：同一種材質、不會動的東西，一起畫成一件，每格畫面要下的繪製指令少很多 ----------
+/* ---------- 合併不會動的家具（所有裝置）：同一種材質、不會動的東西，一起畫成一件，每格畫面要下的繪製指令少很多 ----------
    The originals stay where they are, hidden (clicking and walking into them work as before); the merged copy draws them.
    Every frame each original is checked: if something moves it (a cupboard door opening), swaps its look, or shows/hides it,
    it leaves its batch and is drawn on its own again from then on. */
@@ -4390,7 +4390,7 @@ function matSig(m){   // two materials that would look exactly the same get the 
   const t=x=>x&&x.isTexture?x.uuid:x&&x.isColor?x.getHexString():typeof x==='number'?+x.toFixed(4):x;
   return [m.type,m.side,m.vertexColors,m.flatShading,m.transparent,m.opacity,m.alphaTest,m.depthWrite,m.depthTest,m.blending,m.fog,m.toneMapped,m.wireframe,m.polygonOffset,m.polygonOffsetFactor,m.polygonOffsetUnits,m.colorWrite,
     'color','emissive','emissiveIntensity','roughness','metalness','map','normalMap','roughnessMap','metalnessMap','emissiveMap','bumpMap','bumpScale','alphaMap','aoMap','envMap','envMapIntensity','lightMap','specular','shininess','sheen','clearcoat','transmission','ior','normalScale'].map(k=>typeof k==='string'&&k in m?t(m[k]&&m[k].isVector2?m[k].x+','+m[k].y:m[k]):t(k)).join('|');}
-function batchStatic(){if(!LOW||BATCH.done)return;BATCH.done=true;
+function batchStatic(){if(BATCH.done)return;BATCH.done=true;
   const roots=new Set();for(const id in WK){const w=WK[id];if(w.obj&&w.obj.root)roots.add(w.obj.root);}
   const OBR=THREE.Object3D.prototype.onBeforeRender,OK_ATTR=['position','normal','uv','uv1','color'],cand=new Map();
   scene.updateMatrixWorld(true);
@@ -4462,7 +4462,7 @@ function frame(now){
   if((!WARMUP.ready||SOFT_GL)&&!started){requestAnimationFrame(frame);return;}   // 著色程式還在背景編譯：先不畫（見下面的 WARMUP）；沒有顯示卡的電腦：等按了「進入房間」才畫
   if(FRAME_MS){if(joy.x||joy.y)frame.live=now;const idle=now-(frame.live||0)>15000&&!INSP.on&&!inSpace,gap=now-(frame.drawT||0);
     if(gap<(idle?IDLE_MS:FRAME_MS)-4){requestAnimationFrame(frame);return;}frame.drawT=now;frame.idle=idle;}
-  frame.n=(frame.n||0)+1;perfTick(now,now-last);tickWorkLoads(now);lodTick(now);if(LOW&&!BATCH.done&&roomReadyAt!==null&&now-roomReadyAt>6000&&!/[?&]nobatch/.test(location.search))batchStatic();adaptRes(now,frame.idle?0:now-last);mountainCull(now);
+  frame.n=(frame.n||0)+1;perfTick(now,now-last);tickWorkLoads(now);lodTick(now);if(!BATCH.done&&roomReadyAt!==null&&now-roomReadyAt>6000&&!/[?&]nobatch/.test(location.search))batchStatic();adaptRes(now,frame.idle?0:now-last);mountainCull(now);
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(inSpace){spaceFrame(dt);requestAnimationFrame(frame);return;}   // inside a work's own space (see enterSpace): only that space is drawn
   // movement
