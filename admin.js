@@ -302,7 +302,7 @@ const OBJ_CATS = [
   ['tv', '電視區', k => ['tv', 'speaker', 'console', 'gamepad', 'remote'].includes(k)],
   ['food', '吃的喝的', k => ['cocoa', 'pudding', 'pocky', 'water', 'sweets', 'mug'].includes(k) || k.startsWith('drink:')],
   ['life', '植物與動物', k => ['plant', 'pothos', 'succulent'].includes(k) || /^(dog|cat)\d/.test(k)],
-  ['deco', '擺飾與收藏', k => ['buddha', 'sakura', 'brainhorn', 'fire'].includes(k) || k.startsWith('gacha_')],
+  ['deco', '擺飾與收藏', k => ['buddha', 'sakura', 'brainhorn', 'fire', 'daylily'].includes(k) || k.startsWith('gacha_')],
   ['shirt', '團服與帽子', k => k.startsWith('shirt') || k === 'cap'],
   ['graphic', '平面設計', k => k === 'gfolder' || k.startsWith('gd_')],
   ['kc', '鑰匙圈與貼紙', k => k === 'kcbox' || k.startsWith('kc_') || k === 'stickers' || k.startsWith('sticker_')],

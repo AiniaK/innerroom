@@ -1557,8 +1557,9 @@ const work=id=>Object.assign({},WORKS[id],WOVR[id]||{});
 // how each work sits and is held: H its height on the shelf, HB its height in your hands, z how far into the pod (pod-local), lift above the
 // pod floor, tilt back (radians), big: needs the tall pod; swim: has a 讓牠游動 switch; ownEnv: its mirrors reflect its own neutral studio, not the room;
 // heldLight: how strongly the hand-held light (below) lights it while you hold it (the goldfish has none, so it keeps the room's colours)
+const LILY_DX=.4;   // the daylily stands this far left of the hutch's right inner wall (the album and the ceramic vase are to its right)
 const WK={
-  lamb:{H:.195,HB:.28,z:.15,lift:.002,tilt:0,url:"models/blossom-lamb/lamb.bin",lib:"BlossomLamb"},
+  lamb:{H:.195,HB:.28,z:.15,lift:.002,tilt:0,link:{url:'https://2027lamb.byainia.com/',label:'前往小羊網站'},url:"models/blossom-lamb/lamb.bin",lib:"BlossomLamb"},
   goldfish:{H:.18,HB:.5,z:.19,lift:.003,tilt:0,swim:true,url:'models/goldfish-glass/goldfish_glass.glb?v=2026-11-18q',lib:'GoldfishGlass'},
   // 羽毛膠囊: a glass pill jar full of clear capsules, a little feather in each (built in models/pill-jar/room.js, life size 8.6 cm, shown a bit larger)
   pills:{H:.17,HB:.4,z:.19,lift:.002,tilt:0,heldLight:.3,url:'models/pill-jar',lib:'PillJar'},
@@ -1589,6 +1590,8 @@ const WK={
   gacha_monkey:{H:.08,HB:.3,heldLight:.3,fixed:{gacha:3},textKey:'gacha_monkey',label:'扭蛋公仔・耳鼻猴',url:'Monkey',lib:'Gashapon'},
   gfolder:{H:0,HB:.3,heldLight:.2,fixed:{shelf:true},textKey:'gfolder',label:'平面設計文件夾',lib:'local'},
   // 攝影作品: a kraft box at the right end of the hutch's lowest shelf; the photos (from Notion) lie loose inside, added as they arrive (see loadPhotos)
+  // 人生解放學: a daylily in a slim glass vase on the hutch's middle shelf, left of the dream album (models/daylily/room.js); its site opens from 前往網站
+  daylily:{H:.225,HB:.34,heldLight:.3,fixed:{lily:true},textKey:'daylily',label:'萱草・人生解放學',meta:'2022・品牌視覺設計、網頁設計',link:{url:'https://reneecology.com/',label:'前往網站'},url:'models/daylily',lib:'Daylily'},
   photobox:{H:0,HB:.3,heldLight:.3,fixed:{photobox:true},textKey:'photobox',label:'攝影作品',lib:'local'},   // what you pick up is the stack of photos; the box stays on the shelf
   gd_woodlife:{H:0,HB:.42,heldLight:.3,fixed:{box:'gfolder',at:[-.075,.004],yaw:.06,layer:0},textKey:'gd_woodlife',label:'海報・木以載生',url:'gd_woodlife',lib:'GraphicFolder'},
   gd_best:{H:0,HB:.42,heldLight:.3,fixed:{box:'gfolder',at:[.078,.012],yaw:-.08,layer:1},textKey:'gd_best',label:'海報・最佳狀態',url:'gd_best',lib:'GraphicFolder'},
@@ -1626,6 +1629,8 @@ function wPlace(id,pod){   // stand work `id` in pod `pod`; that pod's click pla
   if(w.fixed&&w.fixed.photobox){if(w.pod===-2||!HUTCH)return;w.pod=-2;const row=HUTCH.rows[0];   // standing on the lowest shelf, at its right end
     PH_BOX.at=new THREE.Vector3(row[2]-PH_BOX.W/2-.006,row[0]+PH_BOX.H/2,HUTCH.zB+.03+PH_BOX.D/2+.012);   // the box's centre
     w.q.setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2);w.p.copy(PH_BOX.at);w.p.y+=-PH_BOX.H/2+PH_BOX.FLOOR+.0015;w.out.set(0,1,.4).normalize();return;}
+  if(w.fixed&&w.fixed.lily){if(w.pod===-2||!HUTCH)return;w.pod=-2;const row=HUTCH.rows[1];   // standing on the middle shelf, a little left of the dream album, its flower toward the room
+    w.q.setFromEuler(new THREE.Euler(0,-.12,0));w.p.set(HUTCH.fx-LILY_DX,row[0]+w.H/2+.001,HUTCH.zB+.15);w.out.set(0,.2,1).normalize();return;}
   if(w.fixed&&w.fixed.shelf){if(w.pod===-2||!HUTCH)return;w.pod=-2;const row=HUTCH.rows[2],FH=GraphicFolder.FH,FWd=GraphicFolder.FW,lean=.11;   // standing at the right end of the hutch's top shelf, leaning back a little, its cover to the room
     w.q.setFromEuler(new THREE.Euler(-lean,-.04,0));w.p.set(HUTCH.fx-FWd/2-.02,row[0]+FH/2*Math.cos(lean)+.001,HUTCH.zB+.04+FH/2*Math.sin(lean)+.008);w.out.set(0,.15,1).normalize();return;}
   if(w.fixed&&w.fixed.desk){if(w.pod===-2||!KCBOX)return;w.pod=-2;   // the box on the desk
@@ -1715,7 +1720,7 @@ function workZone(id){
   if(id==='brainhorn')return {after:2500};
   if(id==='lamb'||id==='goldfish'||id==='wings'||id==='pills'||id==='catvase'||id==='omo')return {seg:[[1.2,3.2],[4.5,3.2]],r:2,after:12000};   // the memory cabinet: its whole front, not its middle (it is 3.4 m wide, and you start not far from its end)
   if(id==='cap'||id.startsWith('shirt_'))return {p:[CAB.x,.4],r:4,after:18000};          // the low cupboard
-  if(id.startsWith('kc_')||id==='stickers'||id.startsWith('gd_')||id.startsWith('gacha_'))return {p:KCBOX?[KCBOX.x,KCBOX.z]:null,r:2.6,after:8000};   // the keychain box and the folder on the hutch   // the keychain box on the desk
+  if(id.startsWith('kc_')||id==='stickers'||id.startsWith('gd_')||id.startsWith('gacha_')||id==='daylily')return {p:KCBOX?[KCBOX.x,KCBOX.z]:null,r:2.6,after:8000};   // the keychain box and the folder on the hutch   // the keychain box on the desk
   return {after:0};}
 let roomReadyAt=null;   // the clock for "a little while after" starts once the room is up, not when the page started loading
 /* ---------- 攝影作品: the owner's photos, kept in Notion (資料庫「攝影作品」, only the ones marked 公開). Each becomes a print lying
@@ -1868,7 +1873,7 @@ const pillTip=()=>isTouch?'點蓋子打開・拖曳翻轉':'點蓋子打開・�
 function setSwim(w,on,byVisitor){w.swimOn=!!on;if(byVisitor)w.swimSet=true;if(w.obj&&w.obj.setMotion)w.obj.setMotion(w.swimOn);
   if(INSP.cur===w){const b=$('#inspSwim');b.textContent=w.swimOn?'停下來':'讓牠游動';b.setAttribute('aria-pressed',w.swimOn);}}
 function inspCaption(){   // name, then year · medium · size · period, then the owner's words about the work
-  $('#inspLamb').hidden=INSP.cur!==WK.lamb;
+  {const L=INSP.cur.link,a=$('#inspLamb');a.hidden=!L;if(L){a.href=L.url;a.textContent=L.label;a.setAttribute('aria-label',L.label+'（另開新分頁）');}}   // a work with its own site: the button that opens it
   const o=INSP.cur.obj;
   if(INSP.cur===WK.photobox&&o&&o.cards.length){const c=o.current();   // the photos in your hands: the top one's title and words (from Notion), and which one of how many
     $('#inspPager').hidden=c.n<2;$('#inspPageN').textContent=c.i+' / '+c.n;
@@ -1881,7 +1886,7 @@ function inspCaption(){   // name, then year · medium · size · period, then t
       $('#inspM').textContent=(I.kind==='laser'?'雷射貼紙':'反光貼紙')+'・'+I.w+' × '+I.h+' 公分';$('#inspM').hidden=false;$('#inspB').textContent=v.b||t[1];$('#inspB').hidden=popOff(k);return;}}
   if(INSP.cur.textKey){const k=INSP.cur.textKey,v=ovr(k),t=TEXT[k];   // an object of the room (物件說明): its popup title and words
     $('#inspTip').textContent=INSP.cur.id==='kcbox'?'點盒子裡的東西拿出來看・拖曳翻轉':INSP.cur.id==='gfolder'?'點一件作品拿出來看・拖曳翻轉':(INSP.cur.id==='gd_cogs'||INSP.cur.id==='gd_logos')?(isTouch?'點一下翻到下一張・點旁邊放回文件夾':'點一下翻到下一張・按 Esc 放回文件夾'):INSP.cur.id.startsWith('gd_')?(isTouch?'拖曳翻轉・點旁邊放回文件夾':'拖曳翻轉・按 Esc 放回文件夾'):INSP.cur.id.startsWith('shirtstack')?'點一件衣服拿出來攤開・拖曳翻轉':INSP.parent?(isTouch?'拖曳翻轉・點旁邊放回盒子':'拖曳翻轉・按 Esc 放回盒子'):(isTouch?'拖曳翻轉・雙指縮放':'拖曳翻轉・滾輪縮放・按 Esc 放回去');
-    $('#inspT').textContent=v.t||t[0];$('#inspM').hidden=true;$('#inspB').textContent=v.b||t[1];$('#inspB').hidden=popOff(k);return;}
+    $('#inspT').textContent=v.t||t[0];$('#inspM').textContent=INSP.cur.meta||'';$('#inspM').hidden=!INSP.cur.meta;$('#inspB').textContent=v.b||t[1];$('#inspB').hidden=popOff(k);return;}
   const id=INSP.cur.id,v=work(id),meta=[v.year,v.medium,v.size,v.period].map(x=>String(x||'').trim()).filter(Boolean);
   $('#inspT').textContent=v.title||WORKS[id].title;$('#inspM').textContent=meta.join('・');$('#inspM').hidden=!meta.length;
   $('#inspB').textContent=v.desc||'';$('#inspB').hidden=!v.desc;}
@@ -3263,6 +3268,7 @@ const TEXT={
   gd_pc_newyear:['明信片・Medify 新年','為 Medify 設計的新年明信片。瑞雪留痕，步步生春。'],
   gd_pc_midautumn:['明信片・Medify 中秋','為 Medify 設計的中秋明信片。月滿安康。'],
   gd_pc_dragonboat:['明信片・Medify 端午','為 Medify 設計的端午明信片。端午安康。'],
+  daylily:['人生解放學','為陪談師 Renee 做的品牌視覺與網站。主視覺是一朵萱草，萱草又叫忘憂草。'],
   gfolder:['平面設計文件夾','一個牛皮紙文件夾，裡面隨意夾著房主的平面設計：海報、主視覺、logo，還有一張春聯。拿下來翻開看看吧。'],
   gd_woodlife:['海報・木以載生','海報設計。'],gd_best:['海報・最佳狀態','海報設計。'],gd_lifenum:['海報・生命數字','海報設計。'],
   gd_sunrise:['海報・漫漫日出','海報設計。'],gd_time:['海報・時光','海報設計。'],gd_woodcraft:['海報・木職人','海報設計。'],
@@ -4166,6 +4172,7 @@ function buildDreamBooks(items){
   albums.forEach(e=>{const R=rng(e.id.split('').reduce((a,ch)=>a*31+ch.charCodeAt(0)|0,11)),t=.058,hh=HUTCH.height[1]*.8,d=.2;
     ax-=t;place(e,rows[1][0],ax,hh,d,t,R);ax-=.004;});
   if(albums.length)rows[1][2]=ax-.012;
+  rows[1][2]=Math.min(rows[1][2],HUTCH.fx-LILY_DX-.075);   // the other dreams stop short of the daylily
   let row=0,x=rows[order[0]][1];
   dreams.forEach(e=>{
     const R=rng(e.id.split('').reduce((a,ch)=>a*31+ch.charCodeAt(0)|0,11));
