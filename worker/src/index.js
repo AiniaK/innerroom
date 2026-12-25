@@ -1,9 +1,10 @@
-// 內在房間 Worker：房主內容 API（提交到 GitHub）＋留言 API（Notion＋KV 快取）
+// 內在房間 Worker：房主內容 API（提交到 GitHub）＋留言 API（Notion＋KV 快取）＋台北即時天氣
 import { HttpError, fail, json, corsHeaders, allowedOrigins, readJSON } from './util.js';
 import { requireOwner } from './google.js';
 import { getContent, putContent, listMedia, createBlobFromStream, commitFiles, refsInContent, UPLOAD_PATH, isMediaRef } from './github.js';
 import { validateContent, commitMessage } from './content.js';
 import { listJournal, journalImage, adminImageList, adminImagePut, listPhotos, photoVideo } from './journals.js';
+import { getWeather } from './weather.js';
 import { listPublic, postComment, listMine, editMine, deleteMine, adminList, adminSetPublic, adminDelete, adminBlocks, adminBlock, adminUnblock } from './comments.js';
 
 async function route(request, env, ctx) {
@@ -41,6 +42,7 @@ async function route(request, env, ctx) {
   { const jm = /^\/api\/journal\/(dream|mood)$/.exec(path);
     if (jm && m === 'GET') return listJournal(env, ctx, jm[1], request); }
   if (path === '/api/photos' && m === 'GET') return listPhotos(env, ctx);   // 攝影作品（盒子裡的照片）
+  if (path === '/api/weather' && m === 'GET') return getWeather(ctx);   // 台北的即時天氣（房間的「台北」天氣）
 
   /* ---------- 公開：留言 ---------- */
   if (path === '/api/comments' && m === 'GET') return listPublic(env, ctx);

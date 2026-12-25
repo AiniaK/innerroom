@@ -2129,8 +2129,9 @@ const sea=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.ShaderMate
   col=mix(col,mix(mix(uDeep,vec3(dot(uDeep,vec3(.33))),1.-lk),sk,.5)*1.2+vec3(.0,.03,.022)*lk,shallow*.45);   // lighter, slightly green over the sand bar; at night only a touch lighter, never neon blue
   float spark=smoothstep(.72,.9,fbm(p*2.3+vec2(t*.6,t*.4)));
   col+=uSunCol*(pow(max(dot(r,uSunDir),0.),140.)*1.1+pow(max(dot(r,uSunDir),0.),18.)*spark*.6)*uSunVis;
-  if(uPatch.w>.001){float pd=length(p-uPatch.xy)/uPatch.z+(fbm(p*.025+vec2(t*.01,0.))-.5)*.6;float pm=uPatch.w*(1.-smoothstep(.2,1.,pd));   // sun through a gap in the cloud: a bright, glittering patch of sea
-    col=mix(col,col*1.07+uSunCol*(.025+.5*spark*spark)*lk,pm*.85);}
+  if(uPatch.w>.001){float pd=length(p-uPatch.xy)/(uPatch.z*1.3)+(fbm(p*.03+vec2(t*.01,0.))-.5)*.5;float pm=uPatch.w*(1.-smoothstep(.15,1.,pd));   // sun through a gap in the cloud: where the shafts land the water turns silver and glitters
+    float gl=smoothstep(.55,.85,fbm(p*2.6+vec2(t*.9,t*.6)))*.7+spark*.6;
+    col=mix(col,mix(uHor*1.12,vec3(1.,.985,.95),.55)*lk,pm*.62);col+=uSunCol*(.9*gl+.12)*pm*lk;}
   float ml=max(dot(r,uMoonDir),0.),mlit=pow(uMoonFrac,1.6);   // how much of the moon is lit: nothing at new moon, all of it at full
   col+=vec3(.95,.92,.8)*(pow(ml,600.)*.16+pow(ml,90.)*spark*.09)*uMoonVis*mlit;   // moon path, broken by ripples, as bright as the moon's phase allows
   // surf: fronts roll in parallel to the shore, crest, and break into lacy foam over the last dozen metres
@@ -2948,6 +2949,20 @@ function weatherAt(ms){const out={cloud:0,rain:0,thunder:0,mist:0,cellAmt:0,cell
     if(ev.type==='thunder')out.thunder=Math.max(out.thunder,amt*smooth(.05,.25,s)*(1-smooth(.75,.95,s)));}
   out.cloud=Math.max(out.cloud,out.rain>0?.75:0);   // no rain from a clear sky
   return out;}
+/* Taipei's real weather (the 「台北」 setting): the Worker asks Open-Meteo every ten minutes; the room turns it into the same few numbers the
+   simulation gives (cloud, rain, thunder, mist), eases from the last reading to the new one over ten minutes, and falls back to the simulation
+   when there is no reading (offline, Worker down) or it is over two hours old, or when you preview another hour. */
+const REALWX={cur:null,prev:null,t0:0,d:null};
+function wxFromReal(d){const code=d.code|0,p=Math.max(0,+d.precip||0),thunder=code>=95?.85:0;
+  let rain=p<=.04?0:clamp(.12+.3*Math.log2(1+p),0,1);if((code>=51&&code<=67)||(code>=80&&code<=82))rain=Math.max(rain,.14);if(thunder)rain=Math.max(rain,.6);
+  const mist=Math.max(code===45||code===48?.85:0,.75*smooth(6000,1200,d.vis==null?20000:+d.vis));
+  let cloud=clamp((+d.cloud||0)/100,0,1)*.97;if(rain>0)cloud=Math.max(cloud,.8+.15*Math.min(1,rain*1.5));if(mist>.5)cloud=Math.max(cloud,.55);
+  return {cloud,rain,thunder,mist,cellAmt:thunder?.7:0,curtain:thunder?.35:0};}
+function realWxNow(){if(!REALWX.cur||!REALWX.d||Date.now()-REALWX.d.at>2*HR)return null;const k=smooth(0,10*60e3,Date.now()-REALWX.t0),a=REALWX.prev||REALWX.cur,o={};
+  for(const key in REALWX.cur)o[key]=lerp(a[key],REALWX.cur[key],k);return o;}
+function wxAuto(ms){const sim=weatherAt(ms);if(S.timeMode==='manual')return sim;const r=realWxNow();return r?Object.assign(sim,r):sim;}   // the simulation still says where a storm cell sits
+function realWxFetch(){if(!GB_API||document.hidden)return;fetch(GB_API+'/api/weather',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+    if(!d||!Number.isFinite(+d.cloud)||(REALWX.d&&REALWX.d.at===d.at))return;REALWX.prev=realWxNow()||(REALWX.cur?Object.assign({},REALWX.cur):null);REALWX.cur=wxFromReal(d);REALWX.d=d;REALWX.t0=REALWX.prev?Date.now():Date.now()-10*60e3;}).catch(()=>{});}
 const OVERRIDE={clear:{cloud:.08,rain:0,thunder:0,mist:0},cloudy:{cloud:.68,rain:0,thunder:0,mist:0},overcast:{cloud:.9,rain:0,thunder:0,mist:.08},rain:{cloud:.95,rain:.7,thunder:0,mist:.4},
   thunder:{cloud:.97,rain:.9,thunder:1,mist:.3},mist:{cloud:.55,rain:0,thunder:0,mist:1}};
 const wx={mist:0,rain:0,cloud:.2,thunder:0,cellAmt:0,curtain:0,flash:0,flashQ:[],state:'clear',label:'晴朗'};
@@ -3102,7 +3117,7 @@ const SEAEV=(()=>{
     g.userData.lamps=lampPts;g.userData.win=win;g.userData.wake=wk;return g;}
   const ghostMat=new THREE.MeshBasicMaterial(Object.assign({color:0xb8c2ca,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide},NM));   // a far image in hot air: one pale, washed-out tone
   function ghostOf(g){const c=new THREE.Group();g.children.forEach(o=>{if(o.isMesh){const m=new THREE.Mesh(o.geometry,ghostMat);m.position.copy(o.position);m.rotation.copy(o.rotation);c.add(m);}});return c;}
-  function startBoat(){if(ST.boat)endBoat();const sail=Math.random()<.45,g=boatMesh(sail),dir=Math.random()<.5?1:-1,z=-(100+Math.random()*70),cx=aimX(z,50),half=Math.abs(z)*.9;
+  function startBoat(){if(ST.boat)endBoat();const sail=Math.random()<.45,g=boatMesh(sail),dir=Math.random()<.5?1:-1,z=-(70+Math.random()*330),cx=-2.8+(Math.random()-.5)*Math.abs(z)*.6,half=Math.abs(z)*.9;
     const b={g,ghost:ghostOf(g),wake:g.userData.wake,dir,z,x:cx-dir*half,x1:cx+dir*half,v:(sail?2.3:3.3)*(1+Math.random()*.25),ph:Math.random()*6,sail};
     const ry=dir>0?0:Math.PI;g.rotation.y=ry;b.ghost.rotation.y=ry;b.wake.rotation.y=ry;g.scale.setScalar(1.15);b.ghost.scale.set(1.15,-.95,1.15);b.top=(sail?10.1:6.7)*1.15;b.wake.scale.setScalar(1.15);scene.add(g,b.ghost,b.wake);ST.boat=b;}
   function endBoat(){const b=ST.boat;if(!b)return;scene.remove(b.g,b.ghost,b.wake);disposeTree(b.g);b.wake.geometry.dispose();b.wake.material.dispose();ST.boat=null;}
@@ -3124,7 +3139,7 @@ const SEAEV=(()=>{
     f.type='bandpass';f.frequency.value=1900;f.Q.value=1.6;g2.gain.value=.25;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.035);g.gain.setValueAtTime(vol*.8,t0+len*.5);g.gain.exponentialRampToValueAtTime(.0001,t0+len+.05);
     let out=g;if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=Math.random()*1.4-.7;g.connect(p);out=p;}o.connect(f);o2.connect(g2).connect(f);f.connect(g);out.connect(au.master);o.start(t0);o2.start(t0);o.stop(t0+len+.1);o2.stop(t0+len+.1);}
   function cries(){const v=.03*(.2+.8*outside());if(v<.008)return;const n=2+Math.floor(Math.random()*3);for(let i=0;i<n;i++)gullCry(i*(.36+Math.random()*.12),v*(.55+.45*Math.random()));}
-  function startBirds(){const dir=Math.random()<.5?1:-1,z=-(30+Math.random()*28),cx=aimX(z,20),half=Math.max(75,Math.abs(z)*1.7);
+  function startBirds(){const dir=Math.random()<.5?1:-1,z=-(22+Math.random()*95),cx=-2.8+(Math.random()-.5)*Math.abs(z)*.6,half=Math.max(75,Math.abs(z)*1.7);
     const birds=[];for(let i=0;i<NB;i++)birds.push({back:i*(1.8+Math.random()*1.6)+Math.random()*2,side:(Math.random()-.5)*7,dy:(Math.random()-.5)*2.2,ph:Math.random()*6,fr:2.4+Math.random()*.7,glide:Math.random()*10,
       wz:.25+Math.random()*.35,az:.6+Math.random()*1.4,wy:.3+Math.random()*.3,ay:.3+Math.random()*.6,s:.9+Math.random()*.25});
     ST.birds={dir,z,x:cx-dir*half,x1:cx+dir*half,y:-1.5+Math.random()*4.5,v:8.5+Math.random()*2,birds,cry:4+Math.random()*6};bMesh.visible=true;cries();}
@@ -3160,12 +3175,12 @@ const SEAEV=(()=>{
       void main(){float x=vUv.x,y=vUv.y;float edge=exp(-pow((x-.5)*3.2,2.));
         float streak=.7+.3*vn(vec2(x*5.+uSeed,y*1.2-uT*.015));float ends=smoothstep(0.,.12,y)*(1.-smoothstep(.3,.95,y));
         gl_FragColor=vec4(uC*mix(vec3(1.),vec3(1.,.97,.9),y),edge*streak*ends*uA);}`},NM)));m.visible=false;m.frustumCulled=false;m.renderOrder=6;scene.add(m);RAYS.push({m,off:V(0,0,0),w:10,a:1,seed:Math.random()*6});}
-  function startPatch(){const z=-(120+Math.random()*130);ST.patch={x:aimX(z,70),z,r:16+Math.random()*16,t:0,dur:80+Math.random()*60,vx:(Math.random()-.5)*2.4,vz:(Math.random()-.5)*1.2};
+  function startPatch(){const z=-(80+Math.random()*300);ST.patch={x:-2.8+(Math.random()-.5)*Math.abs(z)*1.4,z,r:16+Math.random()*16,t:0,dur:80+Math.random()*60,vx:(Math.random()-.5)*2.4,vz:(Math.random()-.5)*1.2};
     RAYS.forEach(R=>{R.off.set((Math.random()-.5)*1.4,0,(Math.random()-.5)*1.4);R.w=.5+Math.random()*.9;R.a=.5+Math.random()*.5;R.seed=Math.random()*6;R.m.material.uniforms.uSeed.value=Math.random()*10;});}
   const _dir=V(0,1,0),_top=V(0,0,0),_bot=V(0,0,0),_ax=V(0,0,0),_ay=V(0,0,0),_az=V(0,0,0),_mm=new THREE.Matrix4();
   function tickPatch(dt,t){const P=ST.patch;if(!P){skyU.uPatch.value.w=0;skyU.uGap.value.w=0;RAYS.forEach(R=>R.m.visible=false);return;}P.t+=dt;P.x+=P.vx*dt;P.z+=P.vz*dt;
     const a=smooth(0,14,P.t)*(1-smooth(P.dur-16,P.dur,P.t))*smooth(.04,.14,sunDirV.y);skyU.uPatch.value.set(P.x,P.z,P.r,a);
-    _dir.set(sunDirV.x*.35,1,.28).normalize();const len=170/_dir.y;_top.set(P.x,seaY(),P.z).addScaledVector(_dir,len*.92).sub(camera.position).normalize();skyU.uGap.value.set(_top.x,_top.y,_top.z,a);   // the break hangs over the sea, a little toward the house, so from the balcony you see the shafts fan down from it   // open the cloud where the shafts come from
+    _dir.set(sunDirV.x*.35,1,-.3).normalize();const len=120/_dir.y;_top.set(P.x,seaY(),P.z).addScaledVector(_dir,len*.92).sub(camera.position).normalize();skyU.uGap.value.set(_top.x,_top.y,_top.z,a);   // the break hangs over the sea a little beyond the patch, so from the balcony you see the shafts slant down from it toward you   // open the cloud where the shafts come from
     for(const R of RAYS){_bot.set(P.x+R.off.x*P.r,seaY(),P.z+R.off.z*P.r);_ay.copy(_dir);_top.copy(_bot).addScaledVector(_ay,len);
       _az.copy(camera.position).sub(_bot);_ax.crossVectors(_ay,_az).normalize();_az.crossVectors(_ax,_ay).normalize();const w=R.w*P.r*(.8+.2*Math.sin(t*.07+R.seed));
       _mm.makeBasis(_ax.multiplyScalar(w),_ay.clone().multiplyScalar(len),_az);_mm.setPosition(_bot);R.m.matrixAutoUpdate=false;R.m.matrix.copy(_mm);R.m.matrixWorldNeedsUpdate=true;
@@ -3175,7 +3190,7 @@ const SEAEV=(()=>{
   /* ---- dolphins: a small pod passing; each arcs out of the water, wet and shining, and slips back in with a ring of foam; between leaps a fin cuts the surface ---- */
   const dolGeo=(()=>{const xs=[];for(let i=0;i<=48;i++)xs.push(-1.1+2.2*i/48);const n=18;
     const prof=u=>{const r=Math.pow(Math.sin(Math.PI*Math.pow(clamp(u,0,1),.68)),.8),bk=smooth(.86,.93,u);return lerp(r,.19*Math.sqrt(Math.max(0,1-(u-.9)/.1)),bk);};
-    const C=(h)=>new THREE.Color(h).convertSRGBToLinear(),back=C(0x6B7681),flank=C(0x9CA6AF),cape=C(0x84909B),belly=C(0xE6E8E8);
+    const C=(h)=>new THREE.Color(h).convertSRGBToLinear(),back=C(0x8D98A2),flank=C(0xB6BEC5),cape=C(0xA2ACB5),belly=C(0xEFF1F1);
     return loft(xs,n,(x,i)=>{const u=(x+1.1)/2.2,a=i/n*6.2832,sa=Math.sin(a);
       const melon=1+.3*smooth(.62,.8,u)*(1-smooth(.8,.88,u)),ryT=.24*prof(u)*melon,ryB=.185*prof(u)*(1+.12*smooth(.3,.6,u)*(1-smooth(.6,.85,u)));   // a rounded back and forehead, a flatter belly
       const rz=.19*prof(u)*lerp(.34,1,smooth(.04,.4,u)),keel=.035*smooth(.32,.08,u)*Math.max(0,sa)*Math.max(0,sa);   // the tail stock narrows to a keel
@@ -3184,7 +3199,7 @@ const SEAEV=(()=>{
   const finGeo=(()=>{const s=new THREE.Shape();s.moveTo(.06,0);s.bezierCurveTo(.08,.14,-.02,.28,-.16,.36);s.bezierCurveTo(-.15,.22,-.22,.08,-.36,0);s.closePath();return new THREE.ExtrudeGeometry(s,{depth:.022,bevelEnabled:false,curveSegments:8}).translate(0,0,-.011);})();
   const pecGeo=(()=>{const s=new THREE.Shape();s.moveTo(0,0);s.bezierCurveTo(-.05,-.06,-.17,-.12,-.26,-.13);s.bezierCurveTo(-.17,-.05,-.1,.02,-.08,.03);s.closePath();return new THREE.ShapeGeometry(s,6);})();
   const flukeGeo=(()=>{const h=[[0,0],[-.06,.1],[-.16,.25],[-.24,.33],[-.27,.3],[-.25,.18],[-.3,.08],[-.27,0]],s=new THREE.Shape();s.moveTo(0,0);h.forEach(p=>s.lineTo(p[0],p[1]));for(let i=h.length-2;i>=0;i--)s.lineTo(h[i][0],-h[i][1]);return new THREE.ShapeGeometry(s).rotateX(-Math.PI/2);})();
-  function dolphinMesh(){const grp=new THREE.Group(),skin=std({vertexColors:true,roughness:.28}),dark=std({color:0x67717C,roughness:.3});
+  function dolphinMesh(){const grp=new THREE.Group(),skin=std({vertexColors:true,roughness:.28}),dark=std({color:0x88929C,roughness:.3});
     const geo=dolGeo.clone(),body=new THREE.Mesh(geo,skin);grp.add(body);grp.userData.base=Float32Array.from(geo.attributes.position.array);grp.userData.geo=geo;
     const fin=new THREE.Mesh(finGeo,dark);fin.position.set(.12,.2,0);grp.add(fin);grp.userData.fin=fin;
     for(const sd of[1,-1]){const p=new THREE.Mesh(pecGeo,dark);p.position.set(.48,-.09,sd*.13);p.rotation.set(sd*1.1,sd*.35,0);grp.add(p);}
@@ -3193,7 +3208,7 @@ const SEAEV=(()=>{
   function bendDolphin(g,kap,wave,t){const U=g.userData,P=U.geo.attributes.position,A=P.array,B=U.base;const off=x=>-.5*kap*x*x+wave*.05*Math.sin(x*2.6-t*9.)*smooth(.25,-1.1,x);
     for(let i=0;i<A.length;i+=3)A[i+1]=B[i+1]+off(B[i]);P.needsUpdate=true;U.geo.computeVertexNormals();
     U.fin.position.y=.2+off(.12);const xf=-1.06,e=.01;U.fluke.position.y=off(xf);U.fluke.rotation.z=Math.atan((off(xf+e)-off(xf-e))/(2*e))+Math.sin(t*9.-2.8)*.2*wave;}
-  function startDolphins(){if(ST.dol)endDolphins();const z=-(48+Math.random()*32),dir=Math.random()<.5?1:-1,cx=aimX(z,15),n=3+Math.floor(Math.random()*3),pod=[];
+  function startDolphins(){if(ST.dol)endDolphins();const z=-(85+Math.random()*45),dir=Math.random()<.5?1:-1,cx=aimX(z,15),n=3+Math.floor(Math.random()*3),pod=[];
     for(let i=0;i<n;i++){const g=dolphinMesh();g.visible=false;g.scale.setScalar(.9+Math.random()*.25);scene.add(g);pod.push({g,dx:-dir*(i*2.4+Math.random()*1.8),dz:(Math.random()-.5)*6,off:i*.5+Math.random()*.5,per:2.4+Math.random()*.5,leaps:4+Math.floor(Math.random()*3),wet:[false,false],h:.9+Math.random()*.8,L:3.8+Math.random()*1.2});}
     ST.dol={pod,dir,z,x0:cx-dir*16,t:0,v:5.2};}
   function endDolphins(){const D=ST.dol;if(!D)return;D.pod.forEach(p=>{scene.remove(p.g);p.g.userData.mats.forEach(m=>m.dispose());p.g.userData.geo.dispose();});ST.dol=null;}
@@ -3267,7 +3282,7 @@ const SEAEV=(()=>{
   tPts.frustumCulled=false;tPts.visible=false;tPts.renderOrder=3;scene.add(tPts);
 
   /* ---- automatic scheduling ---- */
-  let rainMem=0,bowRoll=false,bowA=0,tearsA=0,fishA=0,mirA=0,wasRaining=false;
+  let rainSeeded=false,rainMem=0,bowRoll=false,bowA=0,tearsA=0,fishA=0,mirA=0,wasRaining=false;
   function tick(dt,now){const t=now/1000,ms=tpeMs(),{month,hour}=tpeParts(ms),day=dayness,night=1-day,sy=sunDirV.y,light=.1+.9*day;
     const calm=wx.rain<.05&&wx.mist<.35,want={};
     if(!ST.boat&&wx.mist<.6&&wx.rain<.4&&Math.random()<dt/1500)startBoat();   // about one every 25 minutes
@@ -3284,6 +3299,7 @@ const SEAEV=(()=>{
     want.fish=F.fish||(dayHash(nd,2)<(month>=4&&month<=9?.45:.2)&&wx.rain<.2&&wx.mist<.5);
     fishA=lerp(fishA,want.fish?smooth(.5,.85,night):0,Math.min(1,dt*.25));tickFish(t,fishA);
     // rainbow: once the rain stops with the sun low enough, more often than not
+    if(!rainSeeded&&REALWX.d&&S.weather==='auto'){rainSeeded=true;if(REALWX.d.recent>.3&&wx.rain<.06){rainMem=.45;bowRoll=Math.random()<.7;}}   // it rained in Taipei in the last two hours: the bow may still be there when you arrive
     rainMem=Math.max(wx.rain,rainMem*Math.pow(.5,dt/420));if(wx.rain>.25&&!wasRaining)bowRoll=Math.random()<.7;wasRaining=wx.rain>.2;
     const bowAuto=bowRoll&&rainMem>.22&&wx.rain<.06&&wx.cloud<.93?smooth(.22,.45,rainMem):0;
     bowA=lerp(bowA,(F.bow?1:bowAuto)*smooth(.02,.08,sy)*(1-smooth(.55,.7,sy)),Math.min(1,dt*.35));skyU.uBow.value=bowA;
@@ -3323,7 +3339,7 @@ const SEAEV=(()=>{
 function updateEnv(now){
   const ms=tpeMs(),{hour:h}=tpeParts(ms),dtE=Math.min(1,(now-(lastEnvNow||now))/1000);lastEnvNow=now;
   // weather targets: Taipei's plan, or the owner's override
-  const W=S.weather==='auto'?weatherAt(ms):Object.assign({cellAmt:0,curtain:0,cellAz:0,cellAlt:1.2},OVERRIDE[S.weather]||OVERRIDE.clear);
+  const W=S.weather==='auto'?wxAuto(ms):Object.assign({cellAmt:0,curtain:0,cellAz:0,cellAlt:1.2},OVERRIDE[S.weather]||OVERRIDE.clear);
   if(S.weather==='thunder'){W.cellAmt=1;W.cellAlt=1.2;}
   const k=1-Math.pow(.6,dtE);   // ease toward the plan so nothing snaps
   for(const key of['cloud','rain','thunder','mist','cellAmt','curtain'])wx[key]=lerp(wx[key],W[key],k);
@@ -3736,6 +3752,7 @@ function openJournal(cat){
    and only its author sees it meanwhile. A whisper (悄悄話) is never public: only its author and the owner see it. Only the nickname the visitor types is shown, never the Google name or picture. ---------- */
 const GB_CFG=window.ROOM_CONFIG||{};
 const GB_API=String(GB_CFG.workerUrl||'').replace(/\/+$/,'');
+realWxFetch();setInterval(realWxFetch,10*60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!REALWX.d||Date.now()-REALWX.d.at>10*60e3))realWxFetch();});   // Taipei's real weather, every ten minutes while the page is open
 const GB_TOKEN='innerroom.gb.idtoken';
 try{localStorage.removeItem('innerroom.gb.mine');}catch(e){}   // left over from when anonymous comments were allowed
 const gb={list:null,at:0,loading:null,token:null,gsi:null,openedAt:0,mine:null,mineFor:null,editing:null};
@@ -4081,7 +4098,7 @@ const skyMoonC={};const skyMoon=r=>{if(skyMoonC[r])return skyMoonC[r];const c=do
   const wxNow=$('#wxNow'),wxBs=[...box.querySelectorAll('.wxg button')];
   const wxName=W=>W.thunder>.3?'雷陣雨':W.rain>.45?'下雨':W.rain>.1?'小雨':W.mist>.55?'山中起霧':W.cloud>.8?'陰天':W.cloud>.45?'多雲':'晴朗';
   const wxMark=()=>{const w=OVERRIDE[S.weather]?S.weather:'auto';wxBs.forEach(x=>{const on=x.dataset.w===w;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});
-    const t=w==='auto'?'房主所在地・'+wxName(weatherAt(tpeMs())):'自選天氣';if(wxNow.textContent!==t)wxNow.textContent=t;};
+    const t=w==='auto'?(realWxNow()&&S.timeMode!=='manual'?'台北即時・':'房主所在地・')+wxName(wxAuto(tpeMs())):'自選天氣';if(wxNow.textContent!==t)wxNow.textContent=t;};
   box.querySelector('.wxg').addEventListener('click',e=>{const x=e.target.closest('button[data-w]');if(!x)return;S.weather=x.dataset.w;save();wxMark();});
   wxMark();setInterval(wxMark,5000);
   btn.addEventListener('click',()=>{const o=!box.classList.contains('open');box.classList.toggle('open',o);btn.setAttribute('aria-expanded',o);});
@@ -4385,7 +4402,7 @@ function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);c
 }
 addEventListener('resize',resize);resize();
 let last=performance.now(),hoverT=0,envT=0;
-{const W=S.weather==='auto'?weatherAt(tpeMs()):Object.assign({cellAmt:0,curtain:0},OVERRIDE[S.weather]||OVERRIDE.clear);for(const key of['cloud','rain','thunder','mist','cellAmt','curtain'])wx[key]=W[key]||0;}
+{const W=S.weather==='auto'?wxAuto(tpeMs()):Object.assign({cellAmt:0,curtain:0},OVERRIDE[S.weather]||OVERRIDE.clear);for(const key of['cloud','rain','thunder','mist','cellAmt','curtain'])wx[key]=W[key]||0;}
 const fwd=new THREE.Vector3(),right=new THREE.Vector3();
 const bob={amt:0,phase:0};const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let stepSide=0;
@@ -4832,7 +4849,7 @@ function gpuMem(){const seen=new Set();let tb=0,gb=0;const P=renderer.properties
   scene.traverse(o=>{const g=o.geometry;if(g&&!seen.has(g)){seen.add(g);for(const k in g.attributes)gb+=g.attributes[k].array.byteLength;if(g.index)gb+=g.index.array.byteLength;}
     const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){for(const k in m)if(m[k]&&m[k].isTexture)tex(m[k]);if(m.uniforms)for(const k in m.uniforms){const v=m.uniforms[k].value;if(v&&v.isTexture)tex(v);}}});
   return {tex:tb/1e6,geo:gb/1e6};}
-if(PERF)window.__room={get birdMesh(){let m=null;scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position&&o.geometry.attributes.position.count===192&&!o.geometry.index)m=o;});return m;},interact,BATCH,batchStatic,renderer,scene,camera,WK,player,inspOpen,inspClose,enterSpace,exitSpace,gpuMem,get inSpace(){return inSpace;},get INSP(){return INSP;},sun,SUNP,wx,S,SEAEV,get sunLit(){return sunLit;}};   // for checking from the browser's console
+if(PERF)window.__room={get birdMesh(){let m=null;scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position&&o.geometry.attributes.position.count===192&&!o.geometry.index)m=o;});return m;},interact,BATCH,batchStatic,renderer,scene,camera,WK,player,inspOpen,inspClose,enterSpace,exitSpace,gpuMem,get inSpace(){return inSpace;},get INSP(){return INSP;},sun,SUNP,wx,S,SEAEV,REALWX,wxFromReal,get sunLit(){return sunLit;}};   // for checking from the browser's console
 if(PERF){PERF.el=document.createElement('div');PERF.el.style.cssText='position:fixed;left:8px;top:8px;z-index:60;font:12px/1.5 ui-monospace,Menlo,monospace;color:#fff;background:rgba(0,0,0,.62);padding:6px 9px;border-radius:6px;pointer-events:none;white-space:pre';
   document.body.appendChild(PERF.el);renderer.info.autoReset=false;}
 function perfTick(now,ms){if(!PERF)return;PERF.n++;PERF.worst=Math.max(PERF.worst,ms);const i=renderer.info.render;PERF.calls=Math.max(PERF.calls,i.calls);PERF.tris=Math.max(PERF.tris,i.triangles);renderer.info.reset();

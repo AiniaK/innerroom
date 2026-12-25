@@ -110,6 +110,7 @@ async function notionFetch(url, init) {
   return J(404, { message: 'not mocked ' + p });
 }
 
+let weatherCalls = 0, weatherDown = false;
 globalThis.fetch = async (url, init = {}) => {
   const s = String(url);
   if (s.startsWith('https://www.googleapis.com/oauth2/v3/certs')) return new Response(JSON.stringify({ keys: [pubJwk] }), { headers: { 'cache-control': 'public, max-age=20000' } });
@@ -117,6 +118,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (s.startsWith('https://api.notion.com/')) return notionFetch(s, init);
   if (s === 'https://files.notion.test/v.mp4') return new Response('VIDEODATA12', { headers: { 'Content-Type': 'video/mp4' } });
   if (s.startsWith('https://files.notion.test/')) return new Response('PNGDATA', { headers: { 'Content-Type': 'image/png' } });
+  if (s.startsWith('https://api.open-meteo.com/')) { weatherCalls++; if (weatherDown) return new Response('down', { status: 503 });
+    assert.ok(s.includes('latitude=25.04') && s.includes('longitude=121.53'));
+    return new Response(JSON.stringify({ current: { time: '2026-12-25T14:45', cloud_cover: 100, precipitation: 0.05, weather_code: 51, visibility: 6020, relative_humidity_2m: 83 },
+      minutely_15: { time: ['2026-12-25T14:15', '2026-12-25T14:30', '2026-12-25T14:45', '2026-12-25T15:00'], precipitation: [0.4, 0.1, 0.05, 0.2] } })); }
   throw new Error('unexpected fetch ' + s);
 };
 
@@ -482,6 +487,18 @@ await test('快取：3 分鐘內重複讀取不會再查 Notion', async () => {
   await call('GET', '/api/comments'); await call('GET', '/api/comments'); await call('GET', '/api/comments');
   globalThis.fetch = orig;
   assert.equal(queries, 1);
+});
+
+await test('天氣：只回台北的幾個數字，10 分鐘內不重查；查不到時給上一份', async () => {
+  const r = await call('GET', '/api/weather');
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.data.cloud, r.data.precip, r.data.code, r.data.recent, r.data.next], [100, 0.2, 51, 1.6, 0.8]);
+  assert.equal(r.data.obs, '2026-12-25T14:45');
+  await call('GET', '/api/weather'); assert.equal(weatherCalls, 1);
+  assert.equal((await call('GET', '/api/weather', { origin: 'https://evil.example' })).status, 403);
+  weatherDown = true; const real = Date.now; Date.now = () => real() + 11 * 60e3;
+  const stale = await call('GET', '/api/weather'); Date.now = real; weatherDown = false;
+  assert.equal(stale.status, 200); assert.equal(stale.data.cloud, 100);
 });
 
 console.log(results.join('\n'));
