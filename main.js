@@ -208,7 +208,7 @@ const SKY_HOLE={x:0,z:.2,r:.95};
   m.position.set(SKY_HOLE.x,3.262,SKY_HOLE.z);m.renderOrder=3;m.frustumCulled=false;scene.add(m);window.__skyRain=m.material.uniforms;window.__skyRainMesh=m;}
  add(new THREE.TorusGeometry(SKY_HOLE.r-.004,.012,8,96).rotateX(Math.PI/2),M.trim,SKY_HOLE.x,3.26,SKY_HOLE.z,scene,{cast:false,ray:false});}
 // house body below (seen from balcony)
-box(-5.22,5.22,-6.2,-0.01,-3.72,3.72,M.wall,{cast:false,ray:false});
+box(-5.22,5.22,-6.2,-0.01,-3.72,3.72,M.wall,{ray:false});   // casts: otherwise the sun through the skylight goes on down through the floor and lights its outside face below the balcony
 // north wall: balcony opening x −4.0..−1.6, h 2.4
 box(-5.22,-4.0,0,3.06,-3.72,-3.42,M.wall);
 box(-4.0,-1.6,2.4,3.06,-3.72,-3.42,M.wall);
@@ -2924,6 +2924,19 @@ const tmpC=new THREE.Color(),tmpC2=new THREE.Color(),sunDirV=new THREE.Vector3()
 let dayness=1,moonInfo={phase:.5,fraction:1,alt:0},lastEnvNow=0;
 /* dust in the skylight's sunbeam: a few motes drifting slowly in the shaft of sun under the skylight, glinting as they turn.
    The shaft leans away from the sun; the motes show only while the sun is up and actually shining. */
+/* is there a cloud over the sun right now? The sky shader's own cloud field, evaluated in the sun's direction on a 1×1 target twice a second,
+   so the light in the room dims exactly when a cloud you can see drifts across the sun. */
+let sunLit=1;   // how much direct sun gets through right now (0..1), shared with the skylight's dust
+const SUNP=(()=>{const src=SKY_FRAG,m=src.indexOf('void main(){'),a=src.indexOf('vec2 cu='),b=src.indexOf('float lum=');
+  const st={cov:-1,raw:0,t:-1e9,ok:m>0&&a>m&&b>a};if(!st.ok)return st;
+  const mat=new THREE.ShaderMaterial({uniforms:skyU,depthTest:false,depthWrite:false,vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:src.slice(0,m)+'void main(){vec3 d=normalize(uSunDir);float h=d.y;'+src.slice(a,b)+'gl_FragColor=vec4(cm,0.,0.,1.);}'});
+  const sc=new THREE.Scene(),q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat),cam=new THREE.Camera(),rt=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false}),px=new Uint8Array(4);
+  q.frustumCulled=false;sc.add(q);
+  st.sample=now=>{if(now-st.t<450)return;st.t=now;const prev=renderer.getRenderTarget();
+    try{renderer.setRenderTarget(rt);renderer.render(sc,cam);renderer.readRenderTargetPixels(rt,0,0,1,1,px);st.raw=px[0]/255;}catch(e){st.ok=false;}
+    renderer.setRenderTarget(prev);};
+  return st;})();
 const DUST=(()=>{const N=64,R=rng(4242),seed=new Float32Array(N*4);
   for(let i=0;i<N;i++){const a=R()*6.2832,r=Math.sqrt(R())*.8;seed.set([Math.cos(a)*r,Math.sin(a)*r,R(),R()*6.2832],i*4);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));g.setAttribute('seed',new THREE.Float32BufferAttribute(seed,4));
@@ -2945,7 +2958,7 @@ const DUST=(()=>{const N=64,R=rng(4242),seed=new Float32Array(N*4);
   let amt=-1;   // starts at once at the right brightness
   return {tick(dt,now){u.uTime.value=now/1000;u.uH.value=renderer.domElement.height*.5;
     const sy=sunDirV.y;let sx=-sunDirV.x/Math.max(sy,.2),sz=-sunDirV.z/Math.max(sy,.2);const L=Math.hypot(sx,sz);if(L>.9){sx*=.9/L;sz*=.9/L;}u.uSlant.value.set(sx,sz);
-    const want=smooth(.12,.4,sy)*(1-.85*smooth(.45,.9,wx.cloud))*(1-smooth(.05,.3,wx.rain))*(1-.5*wx.mist);   // sun high enough to shine in, and not hidden by cloud or rain
+    const want=smooth(.12,.4,sy)*smooth(.15,.75,sunLit)*(1-smooth(.05,.3,wx.rain))*(1-.5*wx.mist);   // sun high enough to shine in, and not hidden by cloud or rain
     amt=amt<0?want:amt+(want-amt)*Math.min(1,dt*.5);u.uAmt.value=amt*.85;pts.visible=amt>.01;}};})();
 function updateEnv(now){
   const ms=tpeMs(),{hour:h}=tpeParts(ms),dtE=Math.min(1,(now-(lastEnvNow||now))/1000);lastEnvNow=now;
@@ -3022,7 +3035,12 @@ function updateEnv(now){
   U.uFlash.value=wx.flash;
   // lights
   sun.position.copy(dir).multiplyScalar(30);sun.color.copy(U.uSunCol.value);
-  sun.intensity=smooth(-.02,.12,e)*2.1*(1-.82*over)*(1-wx.mist*.25);
+  { // direct sun: a general dimming as the sky fills with cloud, and a deeper one whenever a cloud is actually in front of the sun
+    const veil=smooth(.3,.92,wx.cloud);let cov=veil;
+    if(SUNP.ok&&dir.y>-.05){SUNP.sample(now);cov=SUNP.cov<0?SUNP.raw:lerp(SUNP.cov,SUNP.raw,1-Math.pow(.35,dtE));SUNP.cov=cov;}   // eased over a couple of seconds, so a cloud edge slides the light down rather than stepping it
+    sunLit=(1-.88*cov)*(1-.55*veil);
+    sun.intensity=smooth(-.02,.12,e)*2.1*sunLit*(1-wx.mist*.25);
+    sun.shadow.radius=5.5+(LOW?4:10)*Math.max(veil,cov*.8);}   // the sun behind cloud is a wide, soft source: the patch under the skylight loses its crisp edge
   moon.position.copy(moonDirV).multiplyScalar(25);moon.intensity=(1-day)*.2*il.fraction*mUp*(1-.85*over);
   hemi.color.copy(U.uTop.value).lerp(C(0xffffff),.4);hemi.intensity=.08+.26*day*(1-.25*over)+wx.flash*.7;   // indirect daylight: modest, so the parts the sun doesn't reach fall into real shade
   const night=1-day;
@@ -4454,7 +4472,7 @@ function gpuMem(){const seen=new Set();let tb=0,gb=0;const P=renderer.properties
   scene.traverse(o=>{const g=o.geometry;if(g&&!seen.has(g)){seen.add(g);for(const k in g.attributes)gb+=g.attributes[k].array.byteLength;if(g.index)gb+=g.index.array.byteLength;}
     const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){for(const k in m)if(m[k]&&m[k].isTexture)tex(m[k]);if(m.uniforms)for(const k in m.uniforms){const v=m.uniforms[k].value;if(v&&v.isTexture)tex(v);}}});
   return {tex:tb/1e6,geo:gb/1e6};}
-if(PERF)window.__room={interact,BATCH,batchStatic,renderer,scene,camera,WK,player,inspOpen,inspClose,enterSpace,exitSpace,gpuMem,get inSpace(){return inSpace;},get INSP(){return INSP;}};   // for checking from the browser's console
+if(PERF)window.__room={interact,BATCH,batchStatic,renderer,scene,camera,WK,player,inspOpen,inspClose,enterSpace,exitSpace,gpuMem,get inSpace(){return inSpace;},get INSP(){return INSP;},sun,SUNP,wx,S,get sunLit(){return sunLit;}};   // for checking from the browser's console
 if(PERF){PERF.el=document.createElement('div');PERF.el.style.cssText='position:fixed;left:8px;top:8px;z-index:60;font:12px/1.5 ui-monospace,Menlo,monospace;color:#fff;background:rgba(0,0,0,.62);padding:6px 9px;border-radius:6px;pointer-events:none;white-space:pre';
   document.body.appendChild(PERF.el);renderer.info.autoReset=false;}
 function perfTick(now,ms){if(!PERF)return;PERF.n++;PERF.worst=Math.max(PERF.worst,ms);const i=renderer.info.render;PERF.calls=Math.max(PERF.calls,i.calls);PERF.tris=Math.max(PERF.tris,i.triangles);renderer.info.reset();
